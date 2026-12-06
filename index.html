@@ -1091,6 +1091,27 @@ body::before,body::after{background:none!important;animation:none!important;filt
     </div>
   </section>
 
+  <section class="kategori" id="accountVisitorPanelSection" style="display:none;">
+    <div class="visitor-panel" style="border-color:rgba(165,105,255,.45);background:linear-gradient(145deg,rgba(135,80,255,.09),rgba(0,0,0,.03));">
+      <div class="visitor-panel-header">
+        <span style="font-size:24px;">👤</span>
+        <span class="visitor-panel-title" style="color:#b78aff;">LIVE VISITOR AKUN</span>
+      </div>
+      <div style="color:#999;font-size:10px;margin:-8px 0 16px;">Khusus pengguna yang login • detail perangkat dan aktivitas terbaru</div>
+      <div class="visitor-stats">
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorOnline">0</div><div class="visitor-stat-label">Online</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorToday">0</div><div class="visitor-stat-label">Hari Ini</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorTotal">0</div><div class="visitor-stat-label">Total</div></div>
+      </div>
+      <div class="visitor-tools">
+        <input id="accountVisitorSearch" type="search" placeholder="Cari akun, perangkat, browser, halaman..." oninput="renderAccountVisitorList()" aria-label="Cari aktivitas akun">
+        <button type="button" id="accountVisitorRefreshBtn" onclick="loadAccountVisitors(true)">↻ Refresh</button>
+      </div>
+      <div class="visitor-meta"><span id="accountVisitorUpdatedAt">Menunggu data…</span><span id="accountVisitorShownCount">0 akun aktif</span></div>
+      <div class="visitor-list" id="accountVisitorList"><div class="visitor-empty">Belum ada aktivitas akun</div></div>
+    </div>
+  </section>
+
   <section class="kategori" id="orderQueueSection" style="display:none;">
     <div class="order-queue-panel">
       <div class="order-queue-header">
@@ -1690,10 +1711,29 @@ function getSessionId() {
 }
 async function pingVisitor() {
   try {
-    const sessionId = getSessionId();
     const currentPage = document.querySelector('.tab-page.active')?.id?.replace('page-', '') || 'home';
-    await fetch(BACKEND_URL + '/api/visitor-ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, page: currentPage }) });
-  } catch (err) { console.log('Ping error:', err); }
+    const user = getLoggedAccount();
+    if (user && user.id && (getAccountToken() || getAccountRefreshToken())) {
+      const sessionId = 'acct_' + user.id + '_' + getSessionId();
+      const res = await accountFetch('/api/account-visitors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, page: currentPage })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Gagal mencatat aktivitas akun');
+      }
+      return;
+    }
+    const sessionId = getSessionId();
+    await fetch(BACKEND_URL + '/api/visitor-ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, page: currentPage }),
+      cache: 'no-store'
+    });
+  } catch (err) { console.log('Visitor ping error:', err); }
 }
 let visitorCache = [];
 function visitorEscape(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
@@ -1742,6 +1782,61 @@ async function loadVisitors(manual=false) {
     const updated=document.getElementById('visitorUpdatedAt');if(updated)updated.textContent='Gagal memuat • coba refresh';
   } finally {
     if(manual&&refreshBtn){refreshBtn.disabled=false;refreshBtn.textContent='↻ Refresh';}
+  }
+}
+let accountVisitorCache = [];
+function renderAccountVisitorList() {
+  const listEl = document.getElementById('accountVisitorList');
+  if (!listEl) return;
+  const query = (document.getElementById('accountVisitorSearch')?.value || '').trim().toLowerCase();
+  const rows = accountVisitorCache.filter(v =>
+    [v.username, v.role, v.deviceType, v.deviceModel, v.operatingSystem, v.browser, v.page, v.userAgent]
+      .join(' ').toLowerCase().includes(query)
+  );
+  const count = document.getElementById('accountVisitorShownCount');
+  if (count) count.textContent = rows.length + ' akun aktif';
+  if (!rows.length) {
+    listEl.innerHTML = '<div class="visitor-empty">' + (accountVisitorCache.length ? 'Tidak ada akun yang cocok.' : 'Belum ada aktivitas akun.') + '</div>';
+    return;
+  }
+  listEl.innerHTML = rows.map(v => {
+    const diff = Math.max(0, Math.floor((Date.now() - new Date(v.lastPing).getTime()) / 1000));
+    const ago = diff < 5 ? 'baru saja' : diff < 60 ? diff + ' detik lalu' : Math.floor(diff / 60) + ' menit lalu';
+    const role = visitorEscape(String(v.role || 'user').toUpperCase());
+    const name = visitorEscape(v.username || 'Akun');
+    const model = visitorEscape(v.deviceModel || 'Model tidak terdeteksi');
+    const os = visitorEscape(v.operatingSystem || 'OS tidak diketahui');
+    const browser = visitorEscape(v.browser || 'Browser tidak diketahui');
+    const page = visitorEscape(v.page || 'halaman tidak diketahui');
+    const ua = visitorEscape(v.userAgent || 'Informasi browser tidak tersedia');
+    const icon = v.deviceType === 'Mobile' ? '📱' : v.deviceType === 'Tablet' ? '📲' : '💻';
+    return '<div class="visitor-item online"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">' + name + ' <span style="color:#00c8ff;font-size:9px;">' + role + '</span></div><div class="visitor-detail">' + model + ' • ' + os + ' • ' + browser + '</div><div class="visitor-detail">Halaman: ' + page + '</div><div class="visitor-time">Aktivitas: ' + ago + '</div><details style="margin-top:5px;"><summary style="font-size:10px;color:#00c8ff;cursor:pointer;">Detail perangkat</summary><div style="font-size:10px;color:#888;overflow-wrap:anywhere;margin-top:5px;">' + ua + '</div></details></div><div class="visitor-status online" title="Online"></div></div>';
+  }).join('');
+}
+async function loadAccountVisitors(manual = false) {
+  if (!isPrivilegedAccount()) return;
+  const button = document.getElementById('accountVisitorRefreshBtn');
+  if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
+  try {
+    const res = await accountFetch('/api/account-visitors', { headers: { 'Cache-Control': 'no-cache' } });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || data.detail || ('HTTP ' + res.status));
+    accountVisitorCache = Array.isArray(data.visitors) ? data.visitors : [];
+    const online = document.getElementById('accountVisitorOnline');
+    const today = document.getElementById('accountVisitorToday');
+    const total = document.getElementById('accountVisitorTotal');
+    if (online) online.textContent = data.onlineCount || 0;
+    if (today) today.textContent = data.todayCount || 0;
+    if (total) total.textContent = data.totalCount || 0;
+    const updated = document.getElementById('accountVisitorUpdatedAt');
+    if (updated) updated.textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    renderAccountVisitorList();
+  } catch (err) {
+    console.log('Load account visitors error:', err);
+    const updated = document.getElementById('accountVisitorUpdatedAt');
+    if (updated) updated.textContent = 'Gagal memuat • periksa migrasi database';
+  } finally {
+    if (manual && button) { button.disabled = false; button.textContent = '↻ Refresh'; }
   }
 }
 setInterval(pingVisitor, 30000);
@@ -2412,6 +2507,7 @@ function applyAdminUI(){
   const adminPanel=document.getElementById('adminPanelSection');
   const ownerSection=document.getElementById('ownerAccountsSection');
   const visitorPanel=document.getElementById('visitorPanelSection');
+  const accountVisitorPanel=document.getElementById('accountVisitorPanelSection');
   const orderQueue=document.getElementById('orderQueueSection');
   const statsPanel=document.getElementById('statsPanelSection');
   const menuTopup=document.getElementById('menuTopup');
@@ -2422,6 +2518,7 @@ function applyAdminUI(){
   if(isAdmin){
     if(adminPanel)adminPanel.style.display='block';
     if(visitorPanel)visitorPanel.style.display='block';
+    if(accountVisitorPanel)accountVisitorPanel.style.display='block';
     if(orderQueue)orderQueue.style.display=owner?'block':'none';
     if(statsPanel)statsPanel.style.display=owner?'block':'none';
     if(menuTopup){menuTopup.classList.remove('disabled');menuTopup.classList.add('admin-view');}
@@ -2430,10 +2527,12 @@ function applyAdminUI(){
       info.innerHTML='<div class="pengumuman-header" style="justify-content:center;"><span style="font-size:20px;">👑</span><span class="pengumuman-title">MODE ADMIN — TEST ORDER</span></div><p class="pengumuman-text" style="text-align:center;">Kamu bisa <b>test order</b> produk yang masih maintenance.</p>';
     }
     loadVisitors();
+    loadAccountVisitors();
     if(owner){loadOrders();loadStats();}
   }else{
     if(adminPanel)adminPanel.style.display='none';
     if(visitorPanel)visitorPanel.style.display='none';
+    if(accountVisitorPanel)accountVisitorPanel.style.display='none';
     if(orderQueue)orderQueue.style.display='none';
     if(statsPanel)statsPanel.style.display='none';
     if(menuTopup){menuTopup.classList.add('disabled');menuTopup.classList.remove('admin-view');}
