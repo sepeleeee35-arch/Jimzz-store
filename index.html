@@ -3756,7 +3756,7 @@ async function uploadPersonalSong(input){
   try{
     showToast('Menyiapkan upload audio…','info');
     const init=await accountApi('music-upload-init',{name:file.name,mime:file.type,size:file.size});
-    const upload=await fetch(init.signedUrl,{method:'POST',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
+    const upload=await fetch(init.signedUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
     if(!upload.ok)throw new Error('Upload audio gagal (HTTP '+upload.status+').');
     await loadCustomMusic();
     showToast('Lagu berhasil ditambahkan ke akunmu.','success');
