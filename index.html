@@ -808,7 +808,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
 </style>
 </head>
 <body>
-<div id="siteVersion">v4.6.7</div>
+<div id="siteVersion">v4.6.8</div>
 
 
 <div class="toast-container" id="toastContainer"></div>
@@ -3994,7 +3994,6 @@ function uploadPersonalSong(input){
   const file=input?.files?.[0];if(!file)return;
   if(!getLoggedAccount()){showToast('Login diperlukan untuk menambah lagu.','warning');input.value='';return;}
   if(!file.type.startsWith('audio/')){showToast('Pilih file audio yang valid.','error');input.value='';return;}
-  if(file.size>20*1024*1024){showToast('Ukuran maksimal 20 MB.','error');input.value='';return;}
   pendingPersonalAudio={file,input};
   const raw=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
   const title=document.getElementById('musicEditTitle');
