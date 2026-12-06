@@ -3766,7 +3766,7 @@ async function loadCustomMusic(){
   try{
     const data=await accountApi('music-list');
     if(customMusicOwner!==owner)return;
-    customMusicSongs=(data.songs||[]).map(song=>{const name=String(song.name||'Audio pribadi');const match=name.match(/^(.*?)__by__(.*?)(\\.[^.]+)?$/i);return {judul:match?match[1]:name.replace(/\\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};});
+    customMusicSongs=(data.songs||[]).map(song=>{const name=String(song.name||'Audio pribadi');const match=name.match(/^(.*?)__by__(.*?)(\.[^.]+)?$/i);return {judul:match?match[1]:name.replace(/\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};});
   }catch(error){customMusicSongs=[];console.warn('Music library:',error.message);}
   renderPlaylist();
 }
@@ -3774,7 +3774,7 @@ let pendingPersonalAudio=null;
 function renderMusicUploadControl(){
   const host=document.getElementById('musicUploadControl');
   if(!host)return;
-  host.innerHTML=getLoggedAccount()?'<button type="button" class="music-add-btn" onclick="document.getElementById(\\'musicUploadInput\\').click()">＋ Tambah lagu</button><input id="musicUploadInput" type="file" accept="audio/*" hidden onchange="uploadPersonalSong(this)">':'<span class="music-login-hint">Login untuk menambah lagu pribadi</span>';
+  host.innerHTML=getLoggedAccount()?'<button type="button" class="music-add-btn" onclick="document.getElementById(\'musicUploadInput\').click()">＋ Tambah lagu</button><input id="musicUploadInput" type="file" accept="audio/*" hidden onchange="uploadPersonalSong(this)">':'<span class="music-login-hint">Login untuk menambah lagu pribadi</span>';
 }
 function uploadPersonalSong(input){
   const file=input?.files?.[0];if(!file)return;
@@ -3782,7 +3782,7 @@ function uploadPersonalSong(input){
   if(!file.type.startsWith('audio/')){showToast('Pilih file audio yang valid.','error');input.value='';return;}
   if(file.size>20*1024*1024){showToast('Ukuran maksimal 20 MB.','error');input.value='';return;}
   pendingPersonalAudio={file,input};
-  const raw=file.name.replace(/\\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
+  const raw=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
   const title=document.getElementById('musicEditTitle');
   const artist=document.getElementById('musicEditArtist');
   if(title)title.value=raw||'Lagu baru';
@@ -3800,9 +3800,9 @@ async function savePersonalSongDetails(){
   const artist=(document.getElementById('musicEditArtist')?.value||'').trim();
   if(!title){showToast('Nama lagu wajib diisi.','warning');return;}
   const {file,input}=pendingPersonalAudio;
-  const ext=(file.name.match(/\\.[^.]+$/)||['.mp3'])[0];
-  const safeTitle=title.replace(/[\\/:*?"<>|]/g,' ').replace(/\\s+/g,' ').trim().slice(0,48);
-  const safeArtist=(artist||'Artis tidak diketahui').replace(/[\\/:*?"<>|]/g,' ').replace(/\\s+/g,' ').trim().slice(0,36);
+  const ext=(file.name.match(/\.[^.]+$/)||['.mp3'])[0];
+  const safeTitle=title.replace(/[\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim().slice(0,48);
+  const safeArtist=(artist||'Artis tidak diketahui').replace(/[\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim().slice(0,36);
   const storedName=safeTitle+'__by__'+safeArtist+ext;
   const saveButton=document.querySelector('.music-edit-save');
   if(saveButton){saveButton.disabled=true;saveButton.textContent='Mengunggah…';}
