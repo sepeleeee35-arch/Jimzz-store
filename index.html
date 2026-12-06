@@ -1695,6 +1695,7 @@ function getSessionId() {
   return id;
 }
 async function pingVisitor() {
+  if (document.hidden) return;
   try {
     const currentPage = document.querySelector('.tab-page.active')?.id?.replace('page-', '') || 'home';
     const user = getLoggedAccount();
