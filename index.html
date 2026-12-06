@@ -1058,57 +1058,42 @@ body::before,body::after{background:none!important;animation:none!important;filt
 
   <section class="kategori" id="visitorPanelSection" style="display:none;">
     <div class="visitor-panel">
-      <div class="visitor-panel-header">
-        <span style="font-size:24px;">👁️</span>
-        <span class="visitor-panel-title">LIVE VISITOR</span>
-      </div>
+      <div class="visitor-panel-header"><span style="font-size:24px;">👁️</span><span class="visitor-panel-title">LIVE VISITOR</span></div>
+      <div style="color:#999;font-size:10px;margin:-8px 0 16px;">Pemantauan sesi pengunjung anonim • data sesi 30 hari • status aktif jika ping diterima dalam 90 detik</div>
       <div class="visitor-stats">
-        <div class="visitor-stat">
-          <div class="visitor-stat-value" id="visitorOnline">0</div>
-          <div class="visitor-stat-label">Online</div>
-        </div>
-        <div class="visitor-stat">
-          <div class="visitor-stat-value" id="visitorToday">0</div>
-          <div class="visitor-stat-label">Hari Ini</div>
-        </div>
-        <div class="visitor-stat">
-          <div class="visitor-stat-value" id="visitorTotal">0</div>
-          <div class="visitor-stat-label">Total</div>
-        </div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="visitorOnline">0</div><div class="visitor-stat-label">Sedang Online</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="visitorToday">0</div><div class="visitor-stat-label">Sesi Baru Hari Ini</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="visitorTotal">0</div><div class="visitor-stat-label">Total Sesi Tercatat</div></div>
       </div>
       <div class="visitor-tools">
-        <input id="visitorSearch" type="search" placeholder="Cari IP, perangkat, browser, halaman..." oninput="renderVisitorList()" aria-label="Cari visitor">
-        <select id="visitorFilter" onchange="renderVisitorList()" aria-label="Filter status visitor">
-          <option value="all">Semua status</option><option value="online">Online</option><option value="offline">Offline</option>
-        </select>
+        <input id="visitorSearch" type="search" placeholder="Cari perangkat, browser, halaman, sumber..." oninput="renderVisitorList()" aria-label="Cari visitor">
+        <select id="visitorFilter" onchange="renderVisitorList()" aria-label="Filter status visitor"><option value="all">Semua status</option><option value="online">Online</option><option value="offline">Offline</option></select>
         <button type="button" id="visitorRefreshBtn" onclick="loadVisitors(true)">↻ Refresh</button>
       </div>
-      <div class="visitor-meta"><span id="visitorUpdatedAt">Menunggu data…</span><span id="visitorShownCount">0 visitor</span></div>
-      <div class="visitor-page-summary" id="visitorPageSummary"></div>
-      <div class="visitor-list" id="visitorList">
-        <div class="visitor-empty">Belum ada data visitor</div>
-      </div>
+      <div class="visitor-meta"><span id="visitorUpdatedAt">Menunggu data…</span><span id="visitorShownCount">0 sesi</span></div>
+      <div id="visitorAnalytics"></div>
+      <div class="visitor-list" id="visitorList"><div class="visitor-empty">Belum ada data visitor</div></div>
+      <div style="font-size:9px;color:#777;margin-top:12px;">Privasi: IP mentah dan user-agent lengkap tidak ditampilkan atau disimpan oleh sistem tracking baru.</div>
     </div>
   </section>
 
   <section class="kategori" id="accountVisitorPanelSection" style="display:none;">
     <div class="visitor-panel" style="border-color:rgba(165,105,255,.45);background:linear-gradient(145deg,rgba(135,80,255,.09),rgba(0,0,0,.03));">
-      <div class="visitor-panel-header">
-        <span style="font-size:24px;">👤</span>
-        <span class="visitor-panel-title" style="color:#b78aff;">LIVE VISITOR AKUN</span>
-      </div>
-      <div style="color:#999;font-size:10px;margin:-8px 0 16px;">Khusus pengguna yang login • detail perangkat dan aktivitas terbaru</div>
+      <div class="visitor-panel-header"><span style="font-size:24px;">👤</span><span class="visitor-panel-title" style="color:#b78aff;">LIVE VISITOR AKUN</span></div>
+      <div style="color:#999;font-size:10px;margin:-8px 0 16px;">Sesi pengguna yang login • riwayat 30 hari • status aktif jika ping diterima dalam 90 detik</div>
       <div class="visitor-stats">
-        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorOnline">0</div><div class="visitor-stat-label">Online</div></div>
-        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorToday">0</div><div class="visitor-stat-label">Hari Ini</div></div>
-        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorTotal">0</div><div class="visitor-stat-label">Total</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorOnline">0</div><div class="visitor-stat-label">Akun Online</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorToday">0</div><div class="visitor-stat-label">Sesi Baru Hari Ini</div></div>
+        <div class="visitor-stat"><div class="visitor-stat-value" id="accountVisitorTotal">0</div><div class="visitor-stat-label">Akun Unik (30 Hari)</div></div>
       </div>
       <div class="visitor-tools">
-        <input id="accountVisitorSearch" type="search" placeholder="Cari akun, perangkat, browser, halaman..." oninput="renderAccountVisitorList()" aria-label="Cari aktivitas akun">
+        <input id="accountVisitorSearch" type="search" placeholder="Cari username, role, perangkat, halaman..." oninput="renderAccountVisitorList()" aria-label="Cari aktivitas akun">
         <button type="button" id="accountVisitorRefreshBtn" onclick="loadAccountVisitors(true)">↻ Refresh</button>
       </div>
-      <div class="visitor-meta"><span id="accountVisitorUpdatedAt">Menunggu data…</span><span id="accountVisitorShownCount">0 akun aktif</span></div>
+      <div class="visitor-meta"><span id="accountVisitorUpdatedAt">Menunggu data…</span><span id="accountVisitorShownCount">0 sesi akun</span></div>
+      <div id="accountVisitorAnalytics"></div>
       <div class="visitor-list" id="accountVisitorList"><div class="visitor-empty">Belum ada aktivitas akun</div></div>
+      <div style="font-size:9px;color:#777;margin-top:12px;">Data perangkat ditampilkan secara ringkas. IP mentah dan user-agent lengkap tidak disimpan oleh sistem tracking baru.</div>
     </div>
   </section>
 
@@ -1701,7 +1686,7 @@ function renderSalesChart(dailyStats) {
 }
 
 // ============================================
-// VISITOR TRACKING
+// VISITOR TRACKING — LIVE ANALYTICS
 // ============================================
 const VISITOR_SESSION_KEY = 'jimzz_session_id';
 function getSessionId() {
@@ -1720,97 +1705,102 @@ async function pingVisitor() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, page: currentPage })
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Gagal mencatat aktivitas akun');
-      }
+      if (!res.ok) throw new Error('Gagal mencatat sesi akun');
       return;
     }
-    const sessionId = getSessionId();
     await fetch(BACKEND_URL + '/api/visitor-ping', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, page: currentPage }),
-      cache: 'no-store'
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: getSessionId(), page: currentPage }), cache: 'no-store'
     });
   } catch (err) { console.log('Visitor ping error:', err); }
 }
 let visitorCache = [];
-function visitorEscape(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+let accountVisitorCache = [];
+function visitorEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function visitorTimeAgo(value) {
+  const stamp = new Date(value).getTime();
+  if (!Number.isFinite(stamp)) return 'waktu tidak diketahui';
+  const sec = Math.max(0, Math.floor((Date.now() - stamp) / 1000));
+  if (sec < 5) return 'baru saja';
+  if (sec < 60) return sec + ' detik lalu';
+  if (sec < 3600) return Math.floor(sec / 60) + ' menit lalu';
+  if (sec < 86400) return Math.floor(sec / 3600) + ' jam lalu';
+  return Math.floor(sec / 86400) + ' hari lalu';
+}
+function renderVisitorAnalytics(containerId, analytics) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!analytics) { el.innerHTML = '<div class="visitor-empty">Analitik belum tersedia</div>'; return; }
+  const trend = Array.isArray(analytics.trend) ? analytics.trend : [];
+  const max = Math.max(1, ...trend.map(x => Number(x.count) || 0));
+  const bars = trend.map(x => {
+    const h = Math.max(4, Math.round((Number(x.count || 0) / max) * 74));
+    const label = new Date(x.date + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    return '<div style="flex:1;min-width:0;text-align:center;"><div title="' + visitorEscape(label + ': ' + x.count) + '" style="height:78px;display:flex;align-items:flex-end;justify-content:center;"><span style="display:block;width:65%;height:' + h + 'px;min-width:5px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#00d9ff,#1684ff);"></span></div><div style="font-size:9px;color:#888;margin-top:5px;">' + visitorEscape(label) + '</div></div>';
+  }).join('');
+  const list = (title, items) => '<div style="min-width:0;flex:1 1 145px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px;"><div style="font-size:10px;font-weight:800;color:#aaa;margin-bottom:8px;">' + title + '</div>' + ((items || []).length ? items.map(x => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#ddd;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + visitorEscape(x.label) + '</span><b style="color:#00d9ff;">' + Number(x.count || 0) + '</b></div>').join('') : '<div style="font-size:10px;color:#777;">Belum ada data</div>') + '</div>';
+  el.innerHTML = '<div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px;margin:12px 0;"><div style="font-size:11px;font-weight:800;color:#ddd;margin-bottom:8px;">📈 Tren sesi baru • 7 hari</div><div style="display:flex;gap:5px;align-items:flex-end;">' + bars + '</div></div><div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;">' + list('HALAMAN TERPOPULER', analytics.topPages) + list('PERANGKAT', analytics.topDevices) + list('BROWSER', analytics.topBrowsers) + list('SUMBER KUNJUNGAN', analytics.topSources) + '</div>';
+}
 function renderVisitorList() {
-  const listEl=document.getElementById('visitorList'); if(!listEl)return;
-  const query=(document.getElementById('visitorSearch')?.value||'').trim().toLowerCase();
-  const filter=document.getElementById('visitorFilter')?.value||'all';
-  const rows=visitorCache.map(v=>{
-    const stamp=new Date(v.lastPing).getTime();
-    const diffSec=Number.isFinite(stamp)?Math.max(0,Math.floor((Date.now()-stamp)/1000)):999999;
-    return {...v,_diffSec:diffSec,_online:diffSec<60};
-  }).filter(v=>{
-    const hay=[v.ip,v.device,v.browser,v.page].join(' ').toLowerCase();
-    return (!query||hay.includes(query))&&(filter==='all'||(filter==='online'?v._online:!v._online));
-  });
-  const count=document.getElementById('visitorShownCount');
-  if(count)count.textContent=rows.length+' dari '+visitorCache.length+' visitor';
-  if(!rows.length){listEl.innerHTML='<div class="visitor-empty">'+(visitorCache.length?'Tidak ada visitor yang cocok dengan filter.':'Belum ada data visitor')+'</div>';return;}
-  listEl.innerHTML=rows.map(v=>{
-    const timeAgo=v._diffSec<5?'baru saja':v._diffSec<60?v._diffSec+' detik lalu':v._diffSec<3600?Math.floor(v._diffSec/60)+' menit lalu':Math.floor(v._diffSec/3600)+' jam lalu';
-    let deviceIcon='💻';if(v.device==='Android'||v.device==='iOS')deviceIcon='📱';else if(v.device==='Mac')deviceIcon='🍎';else if(v.device==='Windows')deviceIcon='🪟';else if(v.device==='Linux')deviceIcon='🐧';
-    const page=visitorEscape(v.page||'halaman tidak diketahui'),device=visitorEscape(v.device||'Perangkat tidak diketahui'),browser=visitorEscape(v.browser||'Browser tidak diketahui'),ip=visitorEscape(v.ip||'IP tidak tersedia');
-    return '<div class="visitor-item '+(v._online?'online':'')+'"><div class="visitor-avatar">'+deviceIcon+'</div><div class="visitor-info"><div class="visitor-name">'+ip+'</div><div class="visitor-detail">'+device+' • '+browser+' • '+page+'</div><div class="visitor-time">Aktivitas: '+timeAgo+'</div></div><div class="visitor-status '+(v._online?'online':'offline')+'" title="'+(v._online?'Online':'Offline')+'"></div></div>';
+  const listEl = document.getElementById('visitorList'); if (!listEl) return;
+  const query = (document.getElementById('visitorSearch')?.value || '').trim().toLowerCase();
+  const filter = document.getElementById('visitorFilter')?.value || 'all';
+  const rows = visitorCache.map(v => ({ ...v, _online: !!v.online, _diffSec: Math.max(0, Math.floor((Date.now() - new Date(v.lastPing).getTime()) / 1000)) }))
+    .filter(v => {
+      const hay = [v.device, v.browser, v.page, v.referrerDomain].join(' ').toLowerCase();
+      return (!query || hay.includes(query)) && (filter === 'all' || (filter === 'online' ? v._online : !v._online));
+    });
+  const count = document.getElementById('visitorShownCount');
+  if (count) count.textContent = rows.length + ' dari ' + visitorCache.length + ' sesi (30 hari)';
+  if (!rows.length) { listEl.innerHTML = '<div class="visitor-empty">' + (visitorCache.length ? 'Tidak ada sesi yang cocok dengan filter.' : 'Belum ada data visitor') + '</div>'; return; }
+  listEl.innerHTML = rows.map(v => {
+    const icon = /Android|iOS|Mobile/i.test(v.device || '') ? '📱' : /Windows/i.test(v.device || '') ? '🪟' : /macOS|Mac/i.test(v.device || '') ? '🍎' : /Linux/i.test(v.device || '') ? '🐧' : '💻';
+    const status = v._online ? 'online' : 'offline';
+    return '<div class="visitor-item ' + status + '"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">Pengunjung anonim <span style="font-size:9px;color:' + (v._online ? '#00ff88' : '#888') + ';">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.device || 'Perangkat tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Terakhir aktif: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + ' • Mulai: ' + visitorEscape(new Date(v.firstVisit).toLocaleString('id-ID')) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></div>';
   }).join('');
 }
-async function loadVisitors(manual=false) {
+async function loadVisitors(manual = false) {
   if (!isOwnerAccount()) return;
-  const refreshBtn=document.getElementById('visitorRefreshBtn');
-  if(manual&&refreshBtn){refreshBtn.disabled=true;refreshBtn.textContent='Memuat…';}
+  const refreshBtn = document.getElementById('visitorRefreshBtn');
+  if (manual && refreshBtn) { refreshBtn.disabled = true; refreshBtn.textContent = 'Memuat…'; }
   try {
-    const res = await accountFetch('/api/visitors', { headers: {} });
+    const res = await accountFetch('/api/visitors?range=7d', { headers: {} });
     const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || data.detail || ('HTTP '+res.status));
-    visitorCache=Array.isArray(data.visitors)?data.visitors:[];
-    document.getElementById('visitorOnline').innerText = data.onlineCount || 0;
-    document.getElementById('visitorToday').innerText = data.todayCount || 0;
-    document.getElementById('visitorTotal').innerText = data.totalCount || 0;
-    const updated=document.getElementById('visitorUpdatedAt');
-    if(updated)updated.textContent='Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-    const pages={};visitorCache.forEach(v=>{const p=String(v.page||'Lainnya');pages[p]=(pages[p]||0)+1;});
-    const summary=document.getElementById('visitorPageSummary');
-    if(summary){const items=Object.entries(pages).sort((a,b)=>b[1]-a[1]).slice(0,5);summary.innerHTML=items.length?'<span class="visitor-summary-label">Halaman dikunjungi</span>'+items.map(([p,n])=>'<span class="visitor-page-chip">'+visitorEscape(p)+' <b>'+n+'</b></span>').join(''):'<span class="visitor-summary-label">Belum ada aktivitas halaman</span>';}
+    if (!res.ok || !data.success) throw new Error(data.error || ('HTTP ' + res.status));
+    visitorCache = Array.isArray(data.visitors) ? data.visitors : [];
+    const online = document.getElementById('visitorOnline');
+    const today = document.getElementById('visitorToday');
+    const total = document.getElementById('visitorTotal');
+    if (online) online.textContent = data.onlineCount || 0;
+    if (today) today.textContent = data.todayCount || 0;
+    if (total) total.textContent = data.totalCount || 0;
+    const updated = document.getElementById('visitorUpdatedAt');
+    if (updated) updated.textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+    renderVisitorAnalytics('visitorAnalytics', data.analytics);
     renderVisitorList();
   } catch (err) {
     console.log('Load visitors error:', err);
-    const updated=document.getElementById('visitorUpdatedAt');if(updated)updated.textContent='Gagal memuat • coba refresh';
+    const updated = document.getElementById('visitorUpdatedAt');
+    if (updated) updated.textContent = 'Gagal memuat • ' + String(err?.message || 'koneksi').slice(0, 60);
   } finally {
-    if(manual&&refreshBtn){refreshBtn.disabled=false;refreshBtn.textContent='↻ Refresh';}
+    if (manual && refreshBtn) { refreshBtn.disabled = false; refreshBtn.textContent = '↻ Refresh'; }
   }
 }
-let accountVisitorCache = [];
 function renderAccountVisitorList() {
   const listEl = document.getElementById('accountVisitorList');
   if (!listEl) return;
   const query = (document.getElementById('accountVisitorSearch')?.value || '').trim().toLowerCase();
-  const rows = accountVisitorCache.filter(v =>
-    [v.username, v.role, v.deviceType, v.deviceModel, v.operatingSystem, v.browser, v.page, v.userAgent]
-      .join(' ').toLowerCase().includes(query)
-  );
+  const rows = accountVisitorCache.map(v => ({ ...v, _online: !!v.online }))
+    .filter(v => [v.username, v.role, v.deviceType, v.deviceModel, v.operatingSystem, v.browser, v.page, v.referrerDomain].join(' ').toLowerCase().includes(query));
   const count = document.getElementById('accountVisitorShownCount');
-  if (count) count.textContent = rows.length + ' akun aktif';
-  if (!rows.length) {
-    listEl.innerHTML = '<div class="visitor-empty">' + (accountVisitorCache.length ? 'Tidak ada akun yang cocok.' : 'Belum ada aktivitas akun.') + '</div>';
-    return;
-  }
+  if (count) count.textContent = rows.length + ' dari ' + accountVisitorCache.length + ' sesi akun (30 hari)';
+  if (!rows.length) { listEl.innerHTML = '<div class="visitor-empty">' + (accountVisitorCache.length ? 'Tidak ada akun yang cocok.' : 'Belum ada aktivitas akun.') + '</div>'; return; }
   listEl.innerHTML = rows.map(v => {
-    const diff = Math.max(0, Math.floor((Date.now() - new Date(v.lastPing).getTime()) / 1000));
-    const ago = diff < 5 ? 'baru saja' : diff < 60 ? diff + ' detik lalu' : Math.floor(diff / 60) + ' menit lalu';
-    const role = visitorEscape(String(v.role || 'user').toUpperCase());
-    const name = visitorEscape(v.username || 'Akun');
-    const model = visitorEscape(v.deviceModel || 'Model tidak terdeteksi');
-    const os = visitorEscape(v.operatingSystem || 'OS tidak diketahui');
-    const browser = visitorEscape(v.browser || 'Browser tidak diketahui');
-    const page = visitorEscape(v.page || 'halaman tidak diketahui');
-    const ua = visitorEscape(v.userAgent || 'Informasi browser tidak tersedia');
+    const status = v._online ? 'online' : 'offline';
     const icon = v.deviceType === 'Mobile' ? '📱' : v.deviceType === 'Tablet' ? '📲' : '💻';
-    return '<div class="visitor-item online"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">' + name + ' <span style="color:#00c8ff;font-size:9px;">' + role + '</span></div><div class="visitor-detail">' + model + ' • ' + os + ' • ' + browser + '</div><div class="visitor-detail">Halaman: ' + page + '</div><div class="visitor-time">Aktivitas: ' + ago + '</div><details style="margin-top:5px;"><summary style="font-size:10px;color:#00c8ff;cursor:pointer;">Detail perangkat</summary><div style="font-size:10px;color:#888;overflow-wrap:anywhere;margin-top:5px;">' + ua + '</div></details></div><div class="visitor-status online" title="Online"></div></div>';
+    return '<div class="visitor-item ' + status + '"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">' + visitorEscape(v.username || 'Akun') + ' <span style="color:#b78aff;font-size:9px;">' + visitorEscape(String(v.role || 'user').toUpperCase()) + '</span> <span style="color:' + (v._online ? '#00ff88' : '#888') + ';font-size:9px;">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.deviceModel || 'Model tidak terdeteksi') + ' • ' + visitorEscape(v.operatingSystem || 'OS tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Terakhir aktif: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + ' • Mulai: ' + visitorEscape(new Date(v.firstVisit).toLocaleString('id-ID')) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></div>';
   }).join('');
 }
 async function loadAccountVisitors(manual = false) {
@@ -1818,27 +1808,29 @@ async function loadAccountVisitors(manual = false) {
   const button = document.getElementById('accountVisitorRefreshBtn');
   if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
   try {
-    const res = await accountFetch('/api/visitors?type=accounts', { headers: {} });
+    const res = await accountFetch('/api/visitors?type=accounts&range=7d', { headers: {} });
     const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || data.detail || ('HTTP ' + res.status));
+    if (!res.ok || !data.success) throw new Error(data.error || ('HTTP ' + res.status));
     accountVisitorCache = Array.isArray(data.visitors) ? data.visitors : [];
     const online = document.getElementById('accountVisitorOnline');
     const today = document.getElementById('accountVisitorToday');
     const total = document.getElementById('accountVisitorTotal');
     if (online) online.textContent = data.onlineCount || 0;
     if (today) today.textContent = data.todayCount || 0;
-    if (total) total.textContent = data.totalCount || 0;
+    if (total) total.textContent = data.uniqueAccountCount || 0;
     const updated = document.getElementById('accountVisitorUpdatedAt');
-    if (updated) updated.textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (updated) updated.textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+    renderVisitorAnalytics('accountVisitorAnalytics', data.analytics);
     renderAccountVisitorList();
   } catch (err) {
     console.log('Load account visitors error:', err);
     const updated = document.getElementById('accountVisitorUpdatedAt');
-    if (updated) updated.textContent = 'Gagal memuat: ' + String(err?.message || 'koneksi bermasalah').slice(0, 110);
+    if (updated) updated.textContent = 'Gagal memuat • ' + String(err?.message || 'koneksi').slice(0, 60);
   } finally {
     if (manual && button) { button.disabled = false; button.textContent = '↻ Refresh'; }
   }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pingVisitor(); });
 setInterval(pingVisitor, 30000);
 setInterval(loadVisitors, 10000);
 setInterval(loadAccountVisitors, 10000);
