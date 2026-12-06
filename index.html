@@ -1703,7 +1703,7 @@ async function pingVisitor() {
       const res = await accountFetch('/api/visitors?type=accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, page: currentPage })
+        body: JSON.stringify({ sessionId, page: currentPage, meta: { language: navigator.language || '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '', screen: screen.width + 'x' + screen.height } })
       });
       if (!res.ok) throw new Error('Gagal mencatat sesi akun');
       return;
@@ -1728,6 +1728,27 @@ function visitorTimeAgo(value) {
   if (sec < 3600) return Math.floor(sec / 60) + ' menit lalu';
   if (sec < 86400) return Math.floor(sec / 3600) + ' jam lalu';
   return Math.floor(sec / 86400) + ' hari lalu';
+}
+function formatVisitorDuration(value) {
+  let seconds=Math.max(0,Number(value)||0);const hours=Math.floor(seconds/3600);seconds%=3600;const minutes=Math.floor(seconds/60);seconds%=60;
+  return (hours?hours+'j ':'')+(minutes?minutes+'m ':'')+seconds+'d';
+}
+async function showVisitorDetail(sessionId,accountMode) {
+  const old=document.getElementById('visitorDetailOverlay');if(old)old.remove();
+  const overlay=document.createElement('div');overlay.id='visitorDetailOverlay';overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:flex-end;justify-content:center;padding:12px;overflow:auto;';
+  overlay.innerHTML='<div style="width:min(760px,100%);max-height:92vh;overflow:auto;background:#11151d;border:1px solid rgba(0,217,255,.3);border-radius:18px;padding:16px;color:#eee;"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><b style="font-size:16px;">DETAIL PENGUNJUNG</b><button type="button" id="visitorDetailClose" style="background:#252b36;color:#fff;border:0;border-radius:9px;padding:8px 12px;">Tutup ✕</button></div><div id="visitorDetailBody" style="padding-top:12px;color:#aaa;">Memuat detail sesi…</div></div>';
+  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove();});document.body.appendChild(overlay);overlay.querySelector('#visitorDetailClose').onclick=()=>overlay.remove();
+  try {
+    const query=(accountMode?'?type=accounts&detail=':'?detail=')+encodeURIComponent(sessionId);const response=await accountFetch('/api/visitors'+query,{headers:{}});const data=await response.json();
+    if(!response.ok||!data.success)throw new Error(data.error||'Gagal memuat detail');
+    const v=data.session||{},history=Array.isArray(data.pageViews)?data.pageViews:[],esc=visitorEscape;
+    const location=[v.city,v.region,v.country].filter(Boolean).join(', ')||'Tidak tersedia dari jaringan';
+    const rows=history.map((p,i)=>'<div style="display:flex;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07);"><div style="width:24px;height:24px;flex:none;border-radius:50%;background:rgba(0,217,255,.14);display:grid;place-items:center;color:#00d9ff;font-size:11px;">'+(i+1)+'</div><div style="min-width:0;flex:1;"><b style="color:#fff;">'+esc(p.page)+'</b><div style="font-size:10px;color:#999;margin-top:4px;">Masuk: '+esc(new Date(p.entered_at).toLocaleString('id-ID'))+'</div><div style="font-size:10px;color:#999;">Terakhir terlihat: '+esc(new Date(p.last_seen_at).toLocaleTimeString('id-ID'))+' • Durasi aktif: <b style="color:#00d9ff;">'+esc(formatVisitorDuration(p.duration_seconds))+'</b></div></div></div>').join('');
+    const who=accountMode?esc(v.username||'Akun')+' · '+esc(v.role||'user'):'Pengunjung anonim';
+    const device=accountMode?[v.device_model,v.operating_system,v.browser].filter(Boolean).join(' · '):[v.device,v.browser].filter(Boolean).join(' · ');
+    const html='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;"><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Total waktu aktif</small><div style="font-size:20px;font-weight:800;color:#00d9ff;">'+esc(formatVisitorDuration(v.total_active_seconds))+'</div></div><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Halaman dikunjungi</small><div style="font-size:20px;font-weight:800;">'+history.length+'</div></div></div><div style="font-size:12px;line-height:1.9;"><b>'+who+'</b><br>Status: '+(v.online?'🟢 Online':'⚪ Offline')+'<br>Mulai sesi: '+esc(new Date(v.first_visit).toLocaleString('id-ID'))+'<br>Terakhir aktif: '+esc(new Date(v.last_ping).toLocaleString('id-ID'))+'<br>Perangkat: '+esc(device||'Tidak diketahui')+'<br>IP jaringan (disamarkan): '+esc(v.ip_masked||'Tidak tersedia')+'<br>Perkiraan lokasi: '+esc(location)+'<br>Zona waktu: '+esc(v.timezone||'Tidak tersedia')+'<br>Bahasa browser: '+esc(v.language||'Tidak tersedia')+'<br>Ukuran layar: '+esc(v.screen||'Tidak tersedia')+'<br>Sumber kunjungan: '+esc(v.referrer_domain||'direct')+'</div><h4 style="margin:18px 0 4px;color:#fff;">RIWAYAT HALAMAN</h4>'+(rows||'<div style="color:#888;padding:12px 0;">Belum ada riwayat halaman. Data baru terkumpul sejak tracking versi ini aktif.</div>');
+    overlay.querySelector('#visitorDetailBody').innerHTML=html;
+  }catch(error){overlay.querySelector('#visitorDetailBody').textContent='Gagal memuat detail: '+String(error.message||error);}
 }
 function renderVisitorAnalytics(containerId, analytics) {
   const el = document.getElementById(containerId);
@@ -1758,7 +1779,7 @@ function renderVisitorList() {
   listEl.innerHTML = rows.map(v => {
     const icon = /Android|iOS|Mobile/i.test(v.device || '') ? '📱' : /Windows/i.test(v.device || '') ? '🪟' : /macOS|Mac/i.test(v.device || '') ? '🍎' : /Linux/i.test(v.device || '') ? '🐧' : '💻';
     const status = v._online ? 'online' : 'offline';
-    return '<div class="visitor-item ' + status + '"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">Pengunjung anonim <span style="font-size:9px;color:' + (v._online ? '#00ff88' : '#888') + ';">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.device || 'Perangkat tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Terakhir aktif: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + ' • Mulai: ' + visitorEscape(new Date(v.firstVisit).toLocaleString('id-ID')) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></div>';
+    return '<button type="button" class="visitor-item ' + status + '" style="width:100%;text-align:left;cursor:pointer;color:inherit;" onclick="showVisitorDetail(\'' + visitorEscape(v.sessionId) + '\',false)"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">Pengunjung anonim <span style="font-size:9px;color:' + (v._online ? '#00ff88' : '#888') + ';">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.device || 'Perangkat tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Waktu aktif: ' + visitorEscape(formatVisitorDuration(v.totalActiveSeconds)) + ' • Terakhir: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></button>';
   }).join('');
 }
 async function loadVisitors(manual = false) {
@@ -1800,7 +1821,7 @@ function renderAccountVisitorList() {
   listEl.innerHTML = rows.map(v => {
     const status = v._online ? 'online' : 'offline';
     const icon = v.deviceType === 'Mobile' ? '📱' : v.deviceType === 'Tablet' ? '📲' : '💻';
-    return '<div class="visitor-item ' + status + '"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">' + visitorEscape(v.username || 'Akun') + ' <span style="color:#b78aff;font-size:9px;">' + visitorEscape(String(v.role || 'user').toUpperCase()) + '</span> <span style="color:' + (v._online ? '#00ff88' : '#888') + ';font-size:9px;">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.deviceModel || 'Model tidak terdeteksi') + ' • ' + visitorEscape(v.operatingSystem || 'OS tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Terakhir aktif: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + ' • Mulai: ' + visitorEscape(new Date(v.firstVisit).toLocaleString('id-ID')) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></div>';
+    return '<button type="button" class="visitor-item ' + status + '" style="width:100%;text-align:left;cursor:pointer;color:inherit;" onclick="showVisitorDetail(\'' + visitorEscape(v.sessionId) + '\',true)"><div class="visitor-avatar">' + icon + '</div><div class="visitor-info"><div class="visitor-name">' + visitorEscape(v.username || 'Akun') + ' <span style="color:#b78aff;font-size:9px;">' + visitorEscape(String(v.role || 'user').toUpperCase()) + '</span> <span style="color:' + (v._online ? '#00ff88' : '#888') + ';font-size:9px;">' + (v._online ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="visitor-detail">' + visitorEscape(v.deviceModel || 'Model tidak terdeteksi') + ' • ' + visitorEscape(v.operatingSystem || 'OS tidak diketahui') + ' • ' + visitorEscape(v.browser || 'Browser tidak diketahui') + '</div><div class="visitor-detail">Halaman: ' + visitorEscape(v.page || 'home') + ' • Sumber: ' + visitorEscape(v.referrerDomain || 'direct') + '</div><div class="visitor-time">Waktu aktif: ' + visitorEscape(formatVisitorDuration(v.totalActiveSeconds)) + ' • Terakhir: ' + visitorEscape(visitorTimeAgo(v.lastPing)) + '</div></div><div class="visitor-status ' + status + '" title="' + status + '"></div></button>';
   }).join('');
 }
 async function loadAccountVisitors(manual = false) {
@@ -1831,6 +1852,12 @@ async function loadAccountVisitors(manual = false) {
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pingVisitor(); });
+let visitorObservedPage = '';
+const visitorPageObserver = new MutationObserver(() => {
+  const page = document.querySelector('.tab-page.active')?.id || '';
+  if (page && page !== visitorObservedPage) { visitorObservedPage = page; if (!document.hidden) pingVisitor(); }
+});
+if (document.body) visitorPageObserver.observe(document.body, { subtree:true, attributes:true, attributeFilter:['class'] });
 setInterval(pingVisitor, 30000);
 setInterval(loadVisitors, 10000);
 setInterval(loadAccountVisitors, 10000);
