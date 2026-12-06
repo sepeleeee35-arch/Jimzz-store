@@ -1721,9 +1721,9 @@ async function getVisitorClientMeta() {
         if (chosen?.version) meta.browserVersion = chosen.version;
       } catch (_) {}
     } else {
-      const androidModel = ua.match(/Android[^;)]*;\\s*([^;)]+)/i);
-      if (androidModel && !/^(k|wv|mobile|tablet)$/i.test(androidModel[1].trim())) meta.model = androidModel[1].replace(/Build\\/.*/i, '').trim();
-      const version = ua.match(/(?:SamsungBrowser|Edg|OPR|Firefox|Chrome|Version)\\/([\\d.]+)/i);
+      const androidModel = ua.match(/Android[^;)]*;\s*([^;)]+)/i);
+      if (androidModel && !/^(k|wv|mobile|tablet)$/i.test(androidModel[1].trim())) meta.model = androidModel[1].replace(/Build\/.*/i, '').trim();
+      const version = ua.match(/(?:SamsungBrowser|Edg|OPR|Firefox|Chrome|Version)\/([\d.]+)/i);
       if (version) meta.browserVersion = version[1];
     }
     return meta;
