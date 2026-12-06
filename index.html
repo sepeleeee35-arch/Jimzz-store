@@ -2367,6 +2367,8 @@ function showCoinGiftNotification(amount,sender,direction=1){
 async function syncAccountMe(){
   if(!getAccountRefreshToken()){renderCoinBalance();return false;}
   const previous=getLoggedAccount();
+  const syncAccountId=String(previous?.id||'');
+  const syncStillBelongsToCurrentAccount=()=>String(getLoggedAccount()?.id||'')===syncAccountId;
   const checkGift=(next)=>{
     const oldId=previous?.lastCoinGift?.id||'';
     const newId=next?.lastCoinGift?.id||'';
@@ -2383,11 +2385,13 @@ async function syncAccountMe(){
   };
   try{
     const data=await accountApi('me');
+    if(!syncStillBelongsToCurrentAccount())return false;
     const next=data.user;if(next?.banned){saveAccountSession(null,next);showBanLockScreen();return false;}checkGift(next);
     saveAccountSession(null,next);hideBanLockScreen();renderCoinBalance();updateAccountUI();applyAdminUI();return true;
   }catch{
     try{
       const data=await accountApi('refresh',{refreshToken:getAccountRefreshToken()},false);
+      if(!syncStillBelongsToCurrentAccount())return false;
       const next=data.user;if(next?.banned){saveAccountSession(null,next);showBanLockScreen();return false;}checkGift(next);
       saveAccountSession(data.session,next);hideBanLockScreen();renderCoinBalance();updateAccountUI();applyAdminUI();return true;
     }catch{
@@ -3865,9 +3869,11 @@ let currentSong = 0;
 let audio;
 let customMusicSongs = [];
 let customMusicOwner = '';
+let customMusicLoadVersion = 0;
 const customMusicCache = new Map();
 function allMusicSongs(){return playlist.concat(customMusicSongs);}
 async function loadCustomMusic(){
+  const loadVersion=++customMusicLoadVersion;
   const account=getLoggedAccount(),owner=account?.id||'';
   if(owner!==customMusicOwner){
     if(customMusicOwner&&customMusicSongs.length)customMusicCache.set(customMusicOwner,customMusicSongs);
@@ -3878,7 +3884,7 @@ async function loadCustomMusic(){
   if(!owner){customMusicSongs=[];renderPlaylist();return [];}
   try{
     const data=await accountApi('music-list');
-    if(customMusicOwner!==owner)return customMusicSongs;
+    if(loadVersion!==customMusicLoadVersion||customMusicOwner!==owner||String(getLoggedAccount()?.id||'')!==owner)return customMusicSongs;
     customMusicSongs=(data.songs||[]).map(song=>{
       const name=String(song.name||'Audio pribadi');
       const match=name.match(/^(.*?)__by__(.*?)(\.[^.]+)?$/i);
@@ -3886,9 +3892,11 @@ async function loadCustomMusic(){
     });
     customMusicCache.set(owner,customMusicSongs);
   }catch(error){
+    if(loadVersion!==customMusicLoadVersion||customMusicOwner!==owner||String(getLoggedAccount()?.id||'')!==owner)return customMusicSongs;
     console.warn('Music library:',error.message);
     if(!customMusicSongs.length)showToast('Koleksi lagu gagal dimuat. File tidak dihapus; coba muat ulang nanti.','warning');
   }
+  if(loadVersion!==customMusicLoadVersion||customMusicOwner!==owner||String(getLoggedAccount()?.id||'')!==owner)return customMusicSongs;
   renderPlaylist();
   return customMusicSongs;
 }
