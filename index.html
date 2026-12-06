@@ -3782,7 +3782,7 @@ function renderPlaylist() {
         <div class="music-item-title">${s.judul}</div>
         <div class="music-item-artist">${s.artis}</div>
       </div>
-      ${s.custom?'<button type="button" class="music-delete-btn" title="Hapus lagu" onclick="event.stopPropagation();deletePersonalSong(\''+String(s.path||'').replace(/'/g,'\\\\\\'')+'\')">×</button>':''}
+      ${s.custom?'<button type="button" class="music-delete-btn" title="Hapus lagu" onclick="event.stopPropagation();deletePersonalSong(\''+s.path+'\')">×</button>':''}
     </div>
   `).join('');
 }
