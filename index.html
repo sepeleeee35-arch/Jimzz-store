@@ -1818,7 +1818,7 @@ async function loadAccountVisitors(manual = false) {
   const button = document.getElementById('accountVisitorRefreshBtn');
   if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
   try {
-    const res = await accountFetch('/api/visitors?type=accounts', { headers: { 'Cache-Control': 'no-cache' } });
+    const res = await accountFetch('/api/visitors?type=accounts', { headers: {} });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.error || data.detail || ('HTTP ' + res.status));
     accountVisitorCache = Array.isArray(data.visitors) ? data.visitors : [];
