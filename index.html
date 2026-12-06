@@ -1841,6 +1841,7 @@ async function loadAccountVisitors(manual = false) {
 }
 setInterval(pingVisitor, 30000);
 setInterval(loadVisitors, 10000);
+setInterval(loadAccountVisitors, 10000);
 
 // ============================================
 // ORDER POLLING (MODAL + BACKGROUND) — FIXED
@@ -2613,7 +2614,7 @@ async function accountRegister(){
     }else{
       localStorage.setItem(GUEST_COINS_KEY,'0');
     }
-    renderCoinBalance();updateAccountUI();applyAdminUI();
+    renderCoinBalance();updateAccountUI();applyAdminUI();pingVisitor();
     msg.textContent='Akun berhasil dibuat dan kamu langsung masuk ke akun.';msg.style.color='#00ff88';
     showToast(guestCoinsBefore>0?'🎉 Akun dibuat. Koin tamu dipindahkan ke akun baru.':'🎉 Akun berhasil dibuat dan langsung login.','success');
     setTimeout(()=>{closeAccountModal();openAccountLinkPrompt();},500);
@@ -2621,7 +2622,7 @@ async function accountRegister(){
 }
 async function accountLogin(){
   const username=document.getElementById('loginUsername').value.trim(),password=document.getElementById('loginPassword').value,msg=document.getElementById('loginMsg');
-  try{const data=await accountApi('login',{username,password},false);saveAccountSession(data.session,data.user);renderCoinBalance();updateAccountUI();applyAdminUI();msg.textContent='Login berhasil.';msg.style.color='#00ff88';setTimeout(()=>{closeAccountModal();openAccountLinkPrompt();},400);}
+  try{const data=await accountApi('login',{username,password},false);saveAccountSession(data.session,data.user);renderCoinBalance();updateAccountUI();applyAdminUI();pingVisitor();msg.textContent='Login berhasil.';msg.style.color='#00ff88';setTimeout(()=>{closeAccountModal();openAccountLinkPrompt();},400);}
   catch(e){msg.textContent=e.message||'Username atau password salah.';msg.style.color='#ff6b6b';}
 }
 async function requestEmailReset(){
@@ -2705,14 +2706,12 @@ function openAccountSettings(){
 }
 function logoutFromAccountSettings(){closeAccountSettings();accountLogout();}
 function switchAccountFromSettings(){
-  clearAccountSession();
+  // Jangan hapus sesi saat formulir dibuka. Akun aktif hanya diganti
+  // setelah login/registrasi baru berhasil agar batal atau input kosong
+  // tidak membuat pengguna terlempar ke Guest.
   closeAccountSettings();
-  renderCoinBalance();
-  updateAccountUI();
-  applyAdminUI();
-  closeAccountModal();
   openAccountModal();
-  showToast('Silakan login dengan akun lain.','info');
+  showToast('Masukkan akun baru. Akun saat ini tetap aktif sampai akun baru berhasil masuk.','info');
 }
 
 function openSettingsFromMenu(){
@@ -3860,14 +3859,26 @@ let customMusicOwner = '';
 function allMusicSongs(){return playlist.concat(customMusicSongs);}
 async function loadCustomMusic(){
   const account=getLoggedAccount(),owner=account?.id||'';
-  customMusicOwner=owner;
-  if(!owner){customMusicSongs=[];renderPlaylist();return;}
+  if(owner!==customMusicOwner){
+    customMusicOwner=owner;
+    customMusicSongs=[];
+    renderPlaylist();
+  }
+  if(!owner){customMusicSongs=[];renderPlaylist();return [];}
   try{
     const data=await accountApi('music-list');
-    if(customMusicOwner!==owner)return;
-    customMusicSongs=(data.songs||[]).map(song=>{const name=String(song.name||'Audio pribadi');const match=name.match(/^(.*?)__by__(.*?)(\.[^.]+)?$/i);return {judul:match?match[1]:name.replace(/\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};});
-  }catch(error){customMusicSongs=[];console.warn('Music library:',error.message);}
+    if(customMusicOwner!==owner)return customMusicSongs;
+    customMusicSongs=(data.songs||[]).map(song=>{
+      const name=String(song.name||'Audio pribadi');
+      const match=name.match(/^(.*?)__by__(.*?)(\.[^.]+)?$/i);
+      return {judul:match?match[1]:name.replace(/\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};
+    });
+  }catch(error){
+    // Jangan mengosongkan koleksi akun akibat gangguan jaringan sementara.
+    console.warn('Music library:',error.message);
+  }
   renderPlaylist();
+  return customMusicSongs;
 }
 let pendingPersonalAudio=null;
 function renderMusicUploadControl(){
@@ -3913,8 +3924,9 @@ async function savePersonalSongDetails(){
     pendingPersonalAudio=null;
     if(input)input.value='';
     document.getElementById('musicEditModal')?.classList.remove('show');
-    await loadCustomMusic();
-    showToast('Lagu berhasil ditambahkan ke akunmu.','success');
+    const savedSongs=await loadCustomMusic();
+    if(!savedSongs.some(song=>song.path===init.path))throw new Error('Upload belum terkonfirmasi di koleksi akun. Coba refresh koleksi sebelum mengunggah ulang.');
+    showToast('Lagu tersimpan di akun dan akan tersedia lagi saat kamu login di perangkat lain.','success');
   }catch(error){showToast(error.message||'Gagal mengunggah lagu.','error');}
   finally{if(saveButton){saveButton.disabled=false;saveButton.textContent='Simpan lagu';}}
 }
