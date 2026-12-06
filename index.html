@@ -408,6 +408,9 @@ footer { text-align: center; padding: 35px 20px; color: #444; font-size: 12px; b
 .music-item-artist { font-size: 9px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .music-list::-webkit-scrollbar { width: 3px; }
 .music-list::-webkit-scrollbar-thumb { background: #00ff88; border-radius: 2px; }
+.music-add-btn{border:1px solid rgba(0,255,136,.45);background:rgba(0,255,136,.1);color:#00ff88;border-radius:7px;padding:4px 7px;font-size:9px;font-weight:800;cursor:pointer}
+.music-login-hint{font-size:8px;color:#777;text-transform:none;letter-spacing:0}
+.music-delete-btn{border:0;background:transparent;color:#ff7777;font-size:17px;padding:2px 5px;cursor:pointer}
 @media (max-width: 480px) {
   header h1 { font-size: 36px; }
   .produk-icon { font-size: 28px; }
@@ -1430,7 +1433,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
   </div>
   <div class="music-progress" id="progressBar" onclick="seekAudio(event)"><div class="music-progress-fill" id="progressFill"></div></div>
   <div class="music-expanded" id="musicExpanded">
-    <div class="music-list-header"><span>🎧 Playlist</span><span class="close-x" onclick="event.stopPropagation(); toggleExpand();">×</span></div>
+    <div class="music-list-header"><span>🎧 Playlist</span><span id="musicUploadControl"></span><span class="close-x" onclick="event.stopPropagation(); toggleExpand();">×</span></div>
     <div class="music-list" id="musicList"></div>
   </div>
   <audio id="audioPlayer"></audio>
@@ -2829,7 +2832,7 @@ async function accountLogout(){
   applyAdminUI();
   showToast('Berhasil logout','info');
 }
-function updateAccountUI(){const user=getLoggedAccount(),btn=document.getElementById('accountButton'),profile=document.getElementById('accountProfile'),nameEl=document.getElementById('accountName'),roleEl=document.getElementById('accountRole');if(btn){btn.classList.add('account-hidden');btn.style.display='none';}if(profile){profile.classList.remove('show');profile.style.display='none';}if(nameEl)nameEl.textContent=user?.username||'';if(roleEl){const r=user?.role||'user';roleEl.textContent=r==='owner'?'Jimzz':r==='admin'?'ADMIN':'';roleEl.className='account-role '+r;roleEl.style.display='none';}const role=user?.role||'user',name=user?(role==='owner'?'Jimzz':(user.username||'pengguna')):'Guest',greeting=document.getElementById('jimzzSummaryGreeting'),sub=document.getElementById('jimzzSummarySub'),roleline=document.getElementById('jimzzSummaryRoleline'),avatar=document.getElementById('jimzzSummaryAvatar'),login=document.getElementById('jimzzSummaryLogin');if(greeting){const safeName=escapeAccountHtml(name);const mark=role==='user'?(user?'<span class="jimzz-user-star" aria-label="User">⭐</span>':''):(role==='admin'||role==='owner')?'<span class="jimzz-verified-mark" aria-label="Verified"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1D9BF0" d="M12 1.8l2.6 1.55 3.02-.15 1.33 2.72 2.72 1.33-.15 3.02L23.1 13l-1.55 2.6.15 3.02-2.72 1.33-1.33 2.72-3.02-.15L12 24.1l-2.6-1.55-3.02.15-1.33-2.72-2.72-1.33.15-3.02L.9 13l1.55-2.6-.15-3.02 2.72-1.33 1.33-2.72 3.02.15L12 1.8z"/><path fill="#fff" d="M10.1 15.9 6.7 12.5l1.6-1.6 1.8 1.8 5-5 1.6 1.6z"/></svg></span>':'';greeting.innerHTML=safeName+mark;}if(sub)sub.textContent='Welcome to Jimzz store';if(roleline){roleline.textContent=role==='admin'?'Admin':role==='owner'?'Developer':'';roleline.style.display=user&&(role==='admin'||role==='owner')?'inline-flex':'none';roleline.className='jimzz-account-roleline role-'+role;}if(avatar){avatar.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';avatar.className='jimzz-account-avatar role-'+(role==='owner'?'owner':role==='admin'?'admin':'user');}if(login)login.style.display=user?'none':'inline-flex';updateRoleBadge(role);renderCoinBalance();renderCoinHeaderToggle();}
+function updateAccountUI(){const user=getLoggedAccount(),btn=document.getElementById('accountButton'),profile=document.getElementById('accountProfile'),nameEl=document.getElementById('accountName'),roleEl=document.getElementById('accountRole');if(btn){btn.classList.add('account-hidden');btn.style.display='none';}if(profile){profile.classList.remove('show');profile.style.display='none';}if(nameEl)nameEl.textContent=user?.username||'';if(roleEl){const r=user?.role||'user';roleEl.textContent=r==='owner'?'Jimzz':r==='admin'?'ADMIN':'';roleEl.className='account-role '+r;roleEl.style.display='none';}const role=user?.role||'user',name=user?(role==='owner'?'Jimzz':(user.username||'pengguna')):'Guest',greeting=document.getElementById('jimzzSummaryGreeting'),sub=document.getElementById('jimzzSummarySub'),roleline=document.getElementById('jimzzSummaryRoleline'),avatar=document.getElementById('jimzzSummaryAvatar'),login=document.getElementById('jimzzSummaryLogin');if(greeting){const safeName=escapeAccountHtml(name);const mark=role==='user'?(user?'<span class="jimzz-user-star" aria-label="User">⭐</span>':''):(role==='admin'||role==='owner')?'<span class="jimzz-verified-mark" aria-label="Verified"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1D9BF0" d="M12 1.8l2.6 1.55 3.02-.15 1.33 2.72 2.72 1.33-.15 3.02L23.1 13l-1.55 2.6.15 3.02-2.72 1.33-1.33 2.72-3.02-.15L12 24.1l-2.6-1.55-3.02.15-1.33-2.72-2.72-1.33.15-3.02L.9 13l1.55-2.6-.15-3.02 2.72-1.33 1.33-2.72 3.02.15L12 1.8z"/><path fill="#fff" d="M10.1 15.9 6.7 12.5l1.6-1.6 1.8 1.8 5-5 1.6 1.6z"/></svg></span>':'';greeting.innerHTML=safeName+mark;}if(sub)sub.textContent='Welcome to Jimzz store';if(roleline){roleline.textContent=role==='admin'?'Admin':role==='owner'?'Developer':'';roleline.style.display=user&&(role==='admin'||role==='owner')?'inline-flex':'none';roleline.className='jimzz-account-roleline role-'+role;}if(avatar){avatar.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';avatar.className='jimzz-account-avatar role-'+(role==='owner'?'owner':role==='admin'?'admin':'user');}if(login)login.style.display=user?'none':'inline-flex';updateRoleBadge(role);renderCoinBalance();renderCoinHeaderToggle();renderMusicUploadControl();if(user?.id!==customMusicOwner)loadCustomMusic();}
 function updateRoleBadge(role){const badge=document.getElementById('roleBadge');if(!badge)return;badge.innerHTML='';badge.className='role-badge';}
 window.addEventListener('storage',e=>{if([JIMZZ_SESSION_KEY,JIMZZ_CACHE_KEY,GUEST_COINS_KEY].includes(e.key)){accountCache=null;updateAccountUI();renderCoinBalance();applyAdminUI();}});
 async function handleRecoveryLink(){
@@ -3726,17 +3729,60 @@ const playlist = [
 ];
 let currentSong = 0;
 let audio;
+let customMusicSongs = [];
+let customMusicOwner = '';
+function allMusicSongs(){return playlist.concat(customMusicSongs);}
+async function loadCustomMusic(){
+  const account=getLoggedAccount(),owner=account?.id||'';
+  customMusicOwner=owner;
+  if(!owner){customMusicSongs=[];renderPlaylist();return;}
+  try{
+    const data=await accountApi('music-list');
+    if(customMusicOwner!==owner)return;
+    customMusicSongs=(data.songs||[]).map(song=>({judul:song.name||'Audio pribadi',artis:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true}));
+  }catch(error){customMusicSongs=[];console.warn('Music library:',error.message);}
+  renderPlaylist();
+}
+function renderMusicUploadControl(){
+  const host=document.getElementById('musicUploadControl');
+  if(!host)return;
+  host.innerHTML=getLoggedAccount()?'<button type="button" class="music-add-btn" onclick="document.getElementById(\'musicUploadInput\').click()">＋ Tambah lagu</button><input id="musicUploadInput" type="file" accept="audio/*" hidden onchange="uploadPersonalSong(this)">':'<span class="music-login-hint">Login untuk menambah lagu pribadi</span>';
+}
+async function uploadPersonalSong(input){
+  const file=input?.files?.[0];if(!file)return;
+  if(!getLoggedAccount()){showToast('Login diperlukan untuk menambah lagu.','warning');input.value='';return;}
+  if(!file.type.startsWith('audio/')){showToast('Pilih file audio yang valid.','error');input.value='';return;}
+  if(file.size>20*1024*1024){showToast('Ukuran maksimal 20 MB.','error');input.value='';return;}
+  try{
+    showToast('Menyiapkan upload audio…','info');
+    const init=await accountApi('music-upload-init',{name:file.name,mime:file.type,size:file.size});
+    const upload=await fetch(init.signedUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
+    if(!upload.ok)throw new Error('Upload audio gagal (HTTP '+upload.status+').');
+    await loadCustomMusic();
+    showToast('Lagu berhasil ditambahkan ke akunmu.','success');
+  }catch(error){showToast(error.message||'Gagal mengunggah lagu.','error');}
+  finally{if(input)input.value='';}
+}
+async function deletePersonalSong(path){
+  if(!getLoggedAccount()||!path)return;
+  if(!confirm('Hapus lagu ini dari koleksi akunmu?'))return;
+  try{await accountApi('music-delete',{path});customMusicSongs=customMusicSongs.filter(song=>song.path!==path);renderPlaylist();showToast('Lagu dihapus.','success');}
+  catch(error){showToast(error.message||'Gagal menghapus lagu.','error');}
+}
 function renderPlaylist() {
   audio = document.getElementById('audioPlayer');
   const musicList = document.getElementById('musicList');
   if (!musicList) return;
-  musicList.innerHTML = playlist.map((s, i) => `
+  renderMusicUploadControl();
+  const songs=allMusicSongs();
+  musicList.innerHTML = songs.map((s, i) => `
     <div class="music-item ${i === currentSong ? 'active' : ''}" onclick="playSong(${i})">
       <div class="music-item-thumb">${s.cover}</div>
       <div class="music-item-info">
         <div class="music-item-title">${s.judul}</div>
         <div class="music-item-artist">${s.artis}</div>
       </div>
+      ${s.custom?'<button type="button" class="music-delete-btn" title="Hapus lagu" onclick="event.stopPropagation();deletePersonalSong(\''+String(s.path||'').replace(/'/g,'\\\\\\'')+'\')">×</button>':''}
     </div>
   `).join('');
 }
@@ -3756,13 +3802,15 @@ function initMusicEvents() {
   audio.addEventListener('error', (e) => console.log('Gagal load:', playlist[currentSong].src));
 }
 function playSong(i) {
+  const songs=allMusicSongs();
+  if(!songs[i])return;
   currentSong = i;
-  audio.src = playlist[i].src;
+  audio.src = songs[i].src;
   audio.loop = true;
   audio.play().then(() => { updateUI(); renderPlaylist(); }).catch(err => { console.log('Play error:', err); updateUI(); renderPlaylist(); });
 }
 function updateUI() {
-  const s = playlist[currentSong];
+  const s = allMusicSongs()[currentSong] || playlist[0];
   const miniTitle = document.getElementById('miniTitle');
   const miniArtist = document.getElementById('miniArtist');
   const playMainBtn = document.getElementById('playMainBtn');
@@ -3782,8 +3830,8 @@ function togglePlay() {
   else audio.pause();
   setTimeout(updateUI, 100);
 }
-function nextSong() { currentSong = (currentSong + 1) % playlist.length; playSong(currentSong); }
-function prevSong() { currentSong = (currentSong - 1 + playlist.length) % playlist.length; playSong(currentSong); }
+function nextSong() { const songs=allMusicSongs();currentSong=(currentSong+1)%songs.length;playSong(currentSong); }
+function prevSong() { const songs=allMusicSongs();currentSong=(currentSong-1+songs.length)%songs.length;playSong(currentSong); }
 function toggleExpand() { document.getElementById('musicPlayer').classList.toggle('open'); }
 function seekAudio(e) {
   const bar = document.getElementById('progressBar');
