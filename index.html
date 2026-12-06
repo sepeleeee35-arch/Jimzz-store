@@ -1715,7 +1715,7 @@ async function pingVisitor() {
     const user = getLoggedAccount();
     if (user && user.id && (getAccountToken() || getAccountRefreshToken())) {
       const sessionId = 'acct_' + user.id + '_' + getSessionId();
-      const res = await accountFetch('/api/account-visitors', {
+      const res = await accountFetch('/api/visitors?type=accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, page: currentPage })
@@ -1818,7 +1818,7 @@ async function loadAccountVisitors(manual = false) {
   const button = document.getElementById('accountVisitorRefreshBtn');
   if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
   try {
-    const res = await accountFetch('/api/account-visitors', { headers: { 'Cache-Control': 'no-cache' } });
+    const res = await accountFetch('/api/visitors?type=accounts', { headers: { 'Cache-Control': 'no-cache' } });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.error || data.detail || ('HTTP ' + res.status));
     accountVisitorCache = Array.isArray(data.visitors) ? data.visitors : [];
