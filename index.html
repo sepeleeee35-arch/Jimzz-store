@@ -408,9 +408,22 @@ footer { text-align: center; padding: 35px 20px; color: #444; font-size: 12px; b
 .music-item-artist { font-size: 9px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .music-list::-webkit-scrollbar { width: 3px; }
 .music-list::-webkit-scrollbar-thumb { background: #00ff88; border-radius: 2px; }
-.music-add-btn{border:1px solid rgba(0,255,136,.45);background:rgba(0,255,136,.1);color:#00ff88;border-radius:7px;padding:4px 7px;font-size:9px;font-weight:800;cursor:pointer}
+.music-add-btn{border:1px solid rgba(0,255,136,.45);background:rgba(0,255,136,.1);color:#00ff88;border-radius:9px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
 .music-login-hint{font-size:8px;color:#777;text-transform:none;letter-spacing:0}
 .music-delete-btn{border:0;background:transparent;color:#ff7777;font-size:17px;padding:2px 5px;cursor:pointer}
+.music-list-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.music-edit-overlay{position:fixed;inset:0;z-index:15000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.82);backdrop-filter:blur(12px)}
+.music-edit-overlay.show{display:flex}
+.music-edit-card{width:min(420px,100%);padding:22px;background:#101713;border:1px solid rgba(0,255,136,.3);border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.7)}
+.music-edit-card h3{margin:0 0 5px;color:#00ff88;font-size:19px}
+.music-edit-card p{margin:0 0 17px;color:#9aa69e;font-size:11px}
+.music-edit-card label{display:block;margin:12px 0 6px;color:#cbd8cf;font-size:11px;font-weight:750}
+.music-edit-card input{width:100%;padding:12px;border:1px solid #35443a;border-radius:10px;background:#080d0a;color:#fff;font-size:13px;outline:none}
+.music-edit-card input:focus{border-color:#00ff88}
+.music-edit-actions{display:flex;gap:9px;margin-top:18px}
+.music-edit-actions button{flex:1;padding:12px;border:0;border-radius:10px;font-weight:800;cursor:pointer}
+.music-edit-cancel{background:#252d28;color:#dce7df}
+.music-edit-save{background:#00ff88;color:#00170b}
 @media (max-width: 480px) {
   header h1 { font-size: 36px; }
   .produk-icon { font-size: 28px; }
@@ -1433,10 +1446,24 @@ body::before,body::after{background:none!important;animation:none!important;filt
   </div>
   <div class="music-progress" id="progressBar" onclick="seekAudio(event)"><div class="music-progress-fill" id="progressFill"></div></div>
   <div class="music-expanded" id="musicExpanded">
-    <div class="music-list-header"><span>🎧 Playlist</span><span id="musicUploadControl"></span><span class="close-x" onclick="event.stopPropagation(); toggleExpand();">×</span></div>
+    <div class="music-list-header"><span>🎧 Playlist</span><span id="musicUploadControl"></span></div>
     <div class="music-list" id="musicList"></div>
   </div>
   <audio id="audioPlayer"></audio>
+</div>
+<div class="music-edit-overlay" id="musicEditModal" onclick="if(event.target===this)closeMusicEditor()">
+  <div class="music-edit-card">
+    <h3>✦ Edit detail lagu</h3>
+    <p>Atur informasi lagu sebelum dimasukkan ke playlist pribadimu.</p>
+    <label for="musicEditTitle">Nama lagu</label>
+    <input id="musicEditTitle" type="text" maxlength="48" placeholder="Contoh: Lagu favorit">
+    <label for="musicEditArtist">Penyanyi / artis</label>
+    <input id="musicEditArtist" type="text" maxlength="36" placeholder="Nama penyanyi (opsional)">
+    <div class="music-edit-actions">
+      <button type="button" class="music-edit-cancel" onclick="closeMusicEditor()">Batal</button>
+      <button type="button" class="music-edit-save" onclick="savePersonalSongDetails()">Simpan lagu</button>
+    </div>
+  </div>
 </div>
 <script>
 const JIMZZ_VERSION = 'v4.5.1';
@@ -3739,29 +3766,58 @@ async function loadCustomMusic(){
   try{
     const data=await accountApi('music-list');
     if(customMusicOwner!==owner)return;
-    customMusicSongs=(data.songs||[]).map(song=>({judul:song.name||'Audio pribadi',artis:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true}));
+    customMusicSongs=(data.songs||[]).map(song=>{const name=String(song.name||'Audio pribadi');const match=name.match(/^(.*?)__by__(.*?)(\\.[^.]+)?$/i);return {judul:match?match[1]:name.replace(/\\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};});
   }catch(error){customMusicSongs=[];console.warn('Music library:',error.message);}
   renderPlaylist();
 }
+let pendingPersonalAudio=null;
 function renderMusicUploadControl(){
   const host=document.getElementById('musicUploadControl');
   if(!host)return;
-  host.innerHTML=getLoggedAccount()?'<button type="button" class="music-add-btn" onclick="document.getElementById(\'musicUploadInput\').click()">＋ Tambah lagu</button><input id="musicUploadInput" type="file" accept="audio/*" hidden onchange="uploadPersonalSong(this)">':'<span class="music-login-hint">Login untuk menambah lagu pribadi</span>';
+  host.innerHTML=getLoggedAccount()?'<button type="button" class="music-add-btn" onclick="document.getElementById(\\'musicUploadInput\\').click()">＋ Tambah lagu</button><input id="musicUploadInput" type="file" accept="audio/*" hidden onchange="uploadPersonalSong(this)">':'<span class="music-login-hint">Login untuk menambah lagu pribadi</span>';
 }
-async function uploadPersonalSong(input){
+function uploadPersonalSong(input){
   const file=input?.files?.[0];if(!file)return;
   if(!getLoggedAccount()){showToast('Login diperlukan untuk menambah lagu.','warning');input.value='';return;}
   if(!file.type.startsWith('audio/')){showToast('Pilih file audio yang valid.','error');input.value='';return;}
   if(file.size>20*1024*1024){showToast('Ukuran maksimal 20 MB.','error');input.value='';return;}
+  pendingPersonalAudio={file,input};
+  const raw=file.name.replace(/\\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
+  const title=document.getElementById('musicEditTitle');
+  const artist=document.getElementById('musicEditArtist');
+  if(title)title.value=raw||'Lagu baru';
+  if(artist)artist.value='';
+  document.getElementById('musicEditModal')?.classList.add('show');
+}
+function closeMusicEditor(){
+  document.getElementById('musicEditModal')?.classList.remove('show');
+  if(pendingPersonalAudio?.input)pendingPersonalAudio.input.value='';
+  pendingPersonalAudio=null;
+}
+async function savePersonalSongDetails(){
+  if(!pendingPersonalAudio)return;
+  const title=(document.getElementById('musicEditTitle')?.value||'').trim();
+  const artist=(document.getElementById('musicEditArtist')?.value||'').trim();
+  if(!title){showToast('Nama lagu wajib diisi.','warning');return;}
+  const {file,input}=pendingPersonalAudio;
+  const ext=(file.name.match(/\\.[^.]+$/)||['.mp3'])[0];
+  const safeTitle=title.replace(/[\\/:*?"<>|]/g,' ').replace(/\\s+/g,' ').trim().slice(0,48);
+  const safeArtist=(artist||'Artis tidak diketahui').replace(/[\\/:*?"<>|]/g,' ').replace(/\\s+/g,' ').trim().slice(0,36);
+  const storedName=safeTitle+'__by__'+safeArtist+ext;
+  const saveButton=document.querySelector('.music-edit-save');
+  if(saveButton){saveButton.disabled=true;saveButton.textContent='Mengunggah…';}
   try{
     showToast('Menyiapkan upload audio…','info');
-    const init=await accountApi('music-upload-init',{name:file.name,mime:file.type,size:file.size});
+    const init=await accountApi('music-upload-init',{name:storedName,mime:file.type,size:file.size});
     const upload=await fetch(init.signedUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
     if(!upload.ok)throw new Error('Upload audio gagal (HTTP '+upload.status+').');
+    pendingPersonalAudio=null;
+    if(input)input.value='';
+    document.getElementById('musicEditModal')?.classList.remove('show');
     await loadCustomMusic();
     showToast('Lagu berhasil ditambahkan ke akunmu.','success');
   }catch(error){showToast(error.message||'Gagal mengunggah lagu.','error');}
-  finally{if(input)input.value='';}
+  finally{if(saveButton){saveButton.disabled=false;saveButton.textContent='Simpan lagu';}}
 }
 async function deletePersonalSong(path){
   if(!getLoggedAccount()||!path)return;
