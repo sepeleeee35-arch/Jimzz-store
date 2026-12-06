@@ -1694,24 +1694,61 @@ function getSessionId() {
   if (!id) { id = 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10); localStorage.setItem(VISITOR_SESSION_KEY, id); }
   return id;
 }
+let visitorMetaCache = null;
+async function getVisitorClientMeta() {
+  if (visitorMetaCache) return visitorMetaCache;
+  visitorMetaCache = (async () => {
+    const ua = navigator.userAgent || '';
+    const meta = {
+      language: navigator.language || '',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      screen: (screen.width || 0) + 'x' + (screen.height || 0),
+      viewport: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0),
+      pixelRatio: window.devicePixelRatio || 1,
+      mobile: /android|iphone|ipod|mobile/i.test(ua),
+      platform: navigator.platform || ''
+    };
+    const uaData = navigator.userAgentData;
+    if (uaData) {
+      meta.mobile = !!uaData.mobile;
+      meta.platform = uaData.platform || meta.platform;
+      try {
+        const high = await uaData.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']);
+        if (high.model) meta.model = high.model;
+        if (high.platformVersion) meta.platformVersion = high.platformVersion;
+        const brands = high.fullVersionList || uaData.brands || [];
+        const chosen = brands.find(x => !/not.?a.?brand/i.test(x.brand || '')) || brands[0];
+        if (chosen?.version) meta.browserVersion = chosen.version;
+      } catch (_) {}
+    } else {
+      const androidModel = ua.match(/Android[^;)]*;\\s*([^;)]+)/i);
+      if (androidModel && !/^(k|wv|mobile|tablet)$/i.test(androidModel[1].trim())) meta.model = androidModel[1].replace(/Build\\/.*/i, '').trim();
+      const version = ua.match(/(?:SamsungBrowser|Edg|OPR|Firefox|Chrome|Version)\\/([\\d.]+)/i);
+      if (version) meta.browserVersion = version[1];
+    }
+    return meta;
+  })();
+  return visitorMetaCache;
+}
 async function pingVisitor() {
   if (document.hidden) return;
   try {
     const currentPage = document.querySelector('.tab-page.active')?.id?.replace('page-', '') || 'home';
     const user = getLoggedAccount();
+    const meta = await getVisitorClientMeta();
     if (user && user.id && (getAccountToken() || getAccountRefreshToken())) {
       const sessionId = 'acct_' + user.id + '_' + getSessionId();
       const res = await accountFetch('/api/visitors?type=accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, page: currentPage, meta: { language: navigator.language || '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '', screen: screen.width + 'x' + screen.height } })
+        body: JSON.stringify({ sessionId, page: currentPage, meta })
       });
       if (!res.ok) throw new Error('Gagal mencatat sesi akun');
       return;
     }
     await fetch(BACKEND_URL + '/api/visitor-ping', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: getSessionId(), page: currentPage }), cache: 'no-store'
+      body: JSON.stringify({ sessionId: getSessionId(), page: currentPage, meta }), cache: 'no-store'
     });
   } catch (err) { console.log('Visitor ping error:', err); }
 }
@@ -1731,25 +1768,52 @@ function visitorTimeAgo(value) {
   return Math.floor(sec / 86400) + ' hari lalu';
 }
 function formatVisitorDuration(value) {
-  let seconds=Math.max(0,Number(value)||0);const hours=Math.floor(seconds/3600);seconds%=3600;const minutes=Math.floor(seconds/60);seconds%=60;
-  return (hours?hours+'j ':'')+(minutes?minutes+'m ':'')+seconds+'d';
+  const numeric = Number(value);
+  let seconds = Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
+  const hours = Math.floor(seconds / 3600); seconds %= 3600;
+  const minutes = Math.floor(seconds / 60); seconds %= 60;
+  if (hours) return hours + ' jam ' + minutes + ' menit';
+  if (minutes) return minutes + ' menit ' + seconds + ' detik';
+  return seconds + ' detik';
 }
-async function showVisitorDetail(sessionId,accountMode) {
-  const old=document.getElementById('visitorDetailOverlay');if(old)old.remove();
-  const overlay=document.createElement('div');overlay.id='visitorDetailOverlay';overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:flex-end;justify-content:center;padding:12px;overflow:auto;';
-  overlay.innerHTML='<div style="width:min(760px,100%);max-height:92vh;overflow:auto;background:#11151d;border:1px solid rgba(0,217,255,.3);border-radius:18px;padding:16px;color:#eee;"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><b style="font-size:16px;">DETAIL PENGUNJUNG</b><button type="button" id="visitorDetailClose" style="background:#252b36;color:#fff;border:0;border-radius:9px;padding:8px 12px;">Tutup ✕</button></div><div id="visitorDetailBody" style="padding-top:12px;color:#aaa;">Memuat detail sesi…</div></div>';
-  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove();});document.body.appendChild(overlay);overlay.querySelector('#visitorDetailClose').onclick=()=>overlay.remove();
+function formatVisitorDate(value, withTime = true) {
+  if (!value) return 'Belum tersedia';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'Belum tersedia';
+  return date.toLocaleString('id-ID', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+}
+async function showVisitorDetail(sessionId, accountMode) {
+  const old = document.getElementById('visitorDetailOverlay'); if (old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'visitorDetailOverlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:flex-end;justify-content:center;padding:12px;overflow:auto;';
+  overlay.innerHTML = '<div style="width:min(760px,100%);max-height:92vh;overflow:auto;background:#11151d;border:1px solid rgba(0,217,255,.3);border-radius:18px;padding:16px;color:#eee;"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><b style="font-size:16px;">DETAIL PENGUNJUNG</b><button type="button" id="visitorDetailClose" style="background:#252b36;color:#fff;border:0;border-radius:9px;padding:8px 12px;">Tutup ✕</button></div><div id="visitorDetailBody" style="padding-top:12px;color:#aaa;">Memuat detail sesi…</div></div>';
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
+  overlay.querySelector('#visitorDetailClose').onclick = () => overlay.remove();
   try {
-    const query=(accountMode?'?type=accounts&detail=':'?detail=')+encodeURIComponent(sessionId);const response=await accountFetch('/api/visitors'+query,{headers:{}});const data=await response.json();
-    if(!response.ok||!data.success)throw new Error(data.error||'Gagal memuat detail');
-    const v=data.session||{},history=Array.isArray(data.pageViews)?data.pageViews:[],esc=visitorEscape;
-    const location=[v.city,v.region,v.country].filter(Boolean).join(', ')||'Tidak tersedia dari jaringan';
-    const rows=history.map((p,i)=>'<div style="display:flex;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07);"><div style="width:24px;height:24px;flex:none;border-radius:50%;background:rgba(0,217,255,.14);display:grid;place-items:center;color:#00d9ff;font-size:11px;">'+(i+1)+'</div><div style="min-width:0;flex:1;"><b style="color:#fff;">'+esc(p.page)+'</b><div style="font-size:10px;color:#999;margin-top:4px;">Masuk: '+esc(new Date(p.entered_at).toLocaleString('id-ID'))+'</div><div style="font-size:10px;color:#999;">Terakhir terlihat: '+esc(new Date(p.last_seen_at).toLocaleTimeString('id-ID'))+' • Durasi aktif: <b style="color:#00d9ff;">'+esc(formatVisitorDuration(p.duration_seconds))+'</b></div></div></div>').join('');
-    const who=accountMode?esc(v.username||'Akun')+' · '+esc(v.role||'user'):'Pengunjung anonim';
-    const device=accountMode?[v.device_model,v.operating_system,v.browser].filter(Boolean).join(' · '):[v.device,v.browser].filter(Boolean).join(' · ');
-    const html='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;"><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Total waktu aktif</small><div style="font-size:20px;font-weight:800;color:#00d9ff;">'+esc(formatVisitorDuration(v.total_active_seconds))+'</div></div><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Halaman dikunjungi</small><div style="font-size:20px;font-weight:800;">'+history.length+'</div></div></div><div style="font-size:12px;line-height:1.9;"><b>'+who+'</b><br>Status: '+(v.online?'🟢 Online':'⚪ Offline')+'<br>Mulai sesi: '+esc(new Date(v.first_visit).toLocaleString('id-ID'))+'<br>Terakhir aktif: '+esc(new Date(v.last_ping).toLocaleString('id-ID'))+'<br>Perangkat: '+esc(device||'Tidak diketahui')+'<br>IP jaringan (disamarkan): '+esc(v.ip_masked||'Tidak tersedia')+'<br>Perkiraan lokasi: '+esc(location)+'<br>Zona waktu: '+esc(v.timezone||'Tidak tersedia')+'<br>Bahasa browser: '+esc(v.language||'Tidak tersedia')+'<br>Ukuran layar: '+esc(v.screen||'Tidak tersedia')+'<br>Sumber kunjungan: '+esc(v.referrer_domain||'direct')+'</div><h4 style="margin:18px 0 4px;color:#fff;">RIWAYAT HALAMAN</h4>'+(rows||'<div style="color:#888;padding:12px 0;">Belum ada riwayat halaman. Data baru terkumpul sejak tracking versi ini aktif.</div>');
-    overlay.querySelector('#visitorDetailBody').innerHTML=html;
-  }catch(error){overlay.querySelector('#visitorDetailBody').textContent='Gagal memuat detail: '+String(error.message||error);}
+    const query = (accountMode ? '?type=accounts&detail=' : '?detail=') + encodeURIComponent(sessionId);
+    const response = await accountFetch('/api/visitors' + query, { headers: {} });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || 'Gagal memuat detail');
+    const v = data.session || {};
+    const history = Array.isArray(data.pageViews) ? data.pageViews : [];
+    const esc = visitorEscape;
+    const location = [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Tidak tersedia dari jaringan';
+    const model = accountMode ? v.device_model : (String(v.device || '').split(' · ').slice(2).join(' · ') || 'Tidak terdeteksi oleh browser');
+    const deviceType = accountMode ? v.device_type : (String(v.device || '').split(' · ')[0] || 'Tidak diketahui');
+    const os = accountMode ? v.operating_system : (String(v.device || '').split(' · ')[1] || 'Tidak diketahui');
+    const browser = v.browser || 'Tidak terdeteksi';
+    const rows = history.map((p, i) => '<div style="display:flex;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07);"><div style="width:24px;height:24px;flex:none;border-radius:50%;background:rgba(0,217,255,.14);display:grid;place-items:center;color:#00d9ff;font-size:11px;">' + (i + 1) + '</div><div style="min-width:0;flex:1;"><b style="color:#fff;">' + esc(p.page || 'Halaman') + '</b><div style="font-size:10px;color:#999;margin-top:4px;">Masuk: ' + esc(formatVisitorDate(p.entered_at)) + '</div><div style="font-size:10px;color:#999;">Terakhir terlihat: ' + esc(formatVisitorDate(p.last_seen_at)) + ' • Durasi aktif: <b style="color:#00d9ff;">' + esc(formatVisitorDuration(p.duration_seconds)) + '</b></div></div></div>').join('');
+    const who = accountMode ? esc(v.username || 'Akun') + ' · ' + esc(v.role || 'user') : 'Pengunjung anonim';
+    const info = (label, value) => '<div style="padding:9px 10px;background:#1b222d;border-radius:9px;min-width:0;"><div style="font-size:10px;color:#8f9aaa;">' + label + '</div><div style="font-size:12px;color:#fff;overflow-wrap:anywhere;">' + esc(value || 'Tidak tersedia') + '</div></div>';
+    const lastPingMs = v.last_ping ? new Date(v.last_ping).getTime() : 0;
+    const online = !!lastPingMs && Date.now() - lastPingMs <= 90000;
+    const html = '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;"><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Total waktu aktif</small><div style="font-size:20px;font-weight:800;color:#00d9ff;">' + esc(formatVisitorDuration(v.total_active_seconds)) + '</div></div><div style="background:#1b222d;border-radius:10px;padding:11px;"><small style="color:#999;">Halaman tercatat</small><div style="font-size:20px;font-weight:800;">' + history.length + '</div></div></div><div style="font-size:12px;line-height:1.9;margin-bottom:12px;"><b>' + who + '</b><br>Status: ' + (online ? '🟢 Online' : '⚪ Offline') + '<br>Mulai sesi: ' + esc(formatVisitorDate(v.first_visit)) + '<br>Terakhir aktif: ' + esc(formatVisitorDate(v.last_ping)) + '</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;">' + info('Jenis perangkat', deviceType) + info('Model perangkat', model) + info('Sistem operasi', os) + info('Browser', browser) + info('IP jaringan (disamarkan)', v.ip_masked) + info('Perkiraan lokasi jaringan', location) + info('Zona waktu', v.timezone) + info('Bahasa browser', v.language) + info('Layar / viewport / skala', v.screen) + info('Sumber kunjungan', v.referrer_domain || 'direct') + '</div><h4 style="margin:18px 0 4px;color:#fff;">RIWAYAT HALAMAN</h4>' + (rows || '<div style="color:#888;padding:12px 0;">Riwayat halaman belum terkumpul untuk sesi ini.</div>');
+    overlay.querySelector('#visitorDetailBody').innerHTML = html;
+  } catch (error) {
+    overlay.querySelector('#visitorDetailBody').textContent = 'Gagal memuat detail: ' + String(error.message || error);
+  }
 }
 function renderVisitorAnalytics(containerId, analytics) {
   const el = document.getElementById(containerId);
