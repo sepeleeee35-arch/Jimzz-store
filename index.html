@@ -2413,6 +2413,7 @@ function saveAccountSession(session,user){
     accountCache=user;
     localStorage.setItem(JIMZZ_CACHE_KEY,JSON.stringify(user));
     localStorage.setItem(JIMZZ_SESSION_KEY,user.username||'');
+    if(typeof syncJimzzToolsAccess==='function')syncJimzzToolsAccess();
   }
 }
 function clearAccountSession(){
@@ -2421,6 +2422,7 @@ function clearAccountSession(){
   localStorage.removeItem(JIMZZ_REFRESH_KEY);
   localStorage.removeItem(JIMZZ_CACHE_KEY);
   localStorage.removeItem(JIMZZ_SESSION_KEY);
+  if(typeof syncJimzzToolsAccess==='function')syncJimzzToolsAccess();
 }
 async function refreshAccountSession(){
   const refreshToken=getAccountRefreshToken();
