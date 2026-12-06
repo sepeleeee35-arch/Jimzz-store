@@ -1524,16 +1524,16 @@ function getGuestPoints(){return 0;}
 function getLoggedAccount(){return accountCache||(()=>{try{return JSON.parse(localStorage.getItem(JIMZZ_CACHE_KEY)||'null')}catch{return null}})();}
 function coinBigInt(value){try{return BigInt(String(value ?? '0').trim()||'0');}catch{return 0n;}}
 function formatCoinValue(value){try{return coinBigInt(value).toLocaleString('id-ID');}catch{return '0';}}
-function getPoints(){const account=getLoggedAccount();if(!account)return 0n;if(account.role==='owner')return 0n;return coinBigInt(account.coins);}
+function getPoints(){const account=getLoggedAccount();if(!account)return 0n;if(account.role==='owner')return 10n**30n;return coinBigInt(account.coins);}
 function setPoints(value){const account=getLoggedAccount();if(!account)return 0n;if(account.role==='owner')return 0n;const coins=coinBigInt(value);account.coins=coins.toString();accountCache=account;localStorage.setItem(JIMZZ_CACHE_KEY,JSON.stringify(account));renderCoinBalance();return coins;}
 function addPoints(amount){const account=getLoggedAccount();if(!account||account.role==='owner')return 0;const earned=Math.floor(Number(amount||0)/KOIN_PER_RUPIAH);setPoints(getPoints()+BigInt(earned));return earned;}
 function renderCoinBalance(){const el=document.getElementById('coinBalance');if(!el)return;const account=getLoggedAccount();if(account?.role==='owner'){el.innerText='∞';return;}el.innerText=formatCoinValue(getPoints());}
 function openCoinInfo(){document.getElementById('coinInfoModal')?.classList.add('show');}
 function closeCoinInfo(){document.getElementById('coinInfoModal')?.classList.remove('show');}
 function coinInfoLogin(){closeCoinInfo();openAccountModal();}
-let useCoinMode=!!getLoggedAccount()&&localStorage.getItem('jimzz_use_coin')==='true';
-function toggleCoinHeader(){if(!getLoggedAccount()){useCoinMode=false;localStorage.setItem('jimzz_use_coin','false');renderCoinHeaderToggle();openCoinInfo();return;}useCoinMode=!useCoinMode;localStorage.setItem('jimzz_use_coin',useCoinMode.toString());renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast(useCoinMode?'⭐ Koin AKTIF — otomatis dipakai di order':'❌ Koin NONAKTIF — tidak dipakai di order',useCoinMode?'success':'info');}
-function renderCoinHeaderToggle(){const sw=document.getElementById('coinHeaderSwitch'),label=document.getElementById('coinHeaderLabel'),toggle=document.getElementById('coinHeaderToggle'),hint=document.getElementById('coinGuestLock'),logged=!!getLoggedAccount();if(sw&&label){if(logged&&useCoinMode){sw.classList.add('active');label.classList.add('active');label.innerText='on';}else{sw.classList.remove('active');label.classList.remove('active');label.innerText='off';}}if(toggle)toggle.classList.toggle('locked',!logged);if(hint)hint.style.display=logged?'none':'inline';}
+let useCoinMode=!!getLoggedAccount()&&(getLoggedAccount().role==='owner'||localStorage.getItem('jimzz_use_coin')==='true');
+function toggleCoinHeader(){const account=getLoggedAccount();if(!account){useCoinMode=false;localStorage.setItem('jimzz_use_coin','false');renderCoinHeaderToggle();openCoinInfo();return;}if(account.role==='owner'){useCoinMode=true;localStorage.setItem('jimzz_use_coin','true');renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast('⭐ Diskon koin Developer selalu aktif dan saldo tidak terbatas.','success');return;}useCoinMode=!useCoinMode;localStorage.setItem('jimzz_use_coin',useCoinMode.toString());renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast(useCoinMode?'⭐ Koin AKTIF — otomatis dipakai di order':'❌ Koin NONAKTIF — tidak dipakai di order',useCoinMode?'success':'info');}
+function renderCoinHeaderToggle(){const sw=document.getElementById('coinHeaderSwitch'),label=document.getElementById('coinHeaderLabel'),toggle=document.getElementById('coinHeaderToggle'),hint=document.getElementById('coinGuestLock'),account=getLoggedAccount(),logged=!!account;if(account?.role==='owner')useCoinMode=true;if(sw&&label){if(logged&&useCoinMode){sw.classList.add('active');label.classList.add('active');label.innerText='on';}else{sw.classList.remove('active');label.classList.remove('active');label.innerText='off';}}if(toggle)toggle.classList.toggle('locked',!logged);if(hint)hint.style.display=logged?'none':'inline';}
 
 // ============================================
 // BACKUP ORDER
@@ -3865,12 +3865,14 @@ let currentSong = 0;
 let audio;
 let customMusicSongs = [];
 let customMusicOwner = '';
+const customMusicCache = new Map();
 function allMusicSongs(){return playlist.concat(customMusicSongs);}
 async function loadCustomMusic(){
   const account=getLoggedAccount(),owner=account?.id||'';
   if(owner!==customMusicOwner){
+    if(customMusicOwner&&customMusicSongs.length)customMusicCache.set(customMusicOwner,customMusicSongs);
     customMusicOwner=owner;
-    customMusicSongs=[];
+    customMusicSongs=owner?(customMusicCache.get(owner)||[]):[];
     renderPlaylist();
   }
   if(!owner){customMusicSongs=[];renderPlaylist();return [];}
@@ -3882,9 +3884,10 @@ async function loadCustomMusic(){
       const match=name.match(/^(.*?)__by__(.*?)(\.[^.]+)?$/i);
       return {judul:match?match[1]:name.replace(/\.[^.]+$/,''),artis:match?match[2]:'Koleksi pribadi',cover:'🎵',src:song.url,path:song.path,custom:true};
     });
+    customMusicCache.set(owner,customMusicSongs);
   }catch(error){
-    // Jangan mengosongkan koleksi akun akibat gangguan jaringan sementara.
     console.warn('Music library:',error.message);
+    if(!customMusicSongs.length)showToast('Koleksi lagu gagal dimuat. File tidak dihapus; coba muat ulang nanti.','warning');
   }
   renderPlaylist();
   return customMusicSongs;
