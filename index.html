@@ -1834,7 +1834,7 @@ async function loadAccountVisitors(manual = false) {
   } catch (err) {
     console.log('Load account visitors error:', err);
     const updated = document.getElementById('accountVisitorUpdatedAt');
-    if (updated) updated.textContent = 'Gagal memuat • periksa migrasi database';
+    if (updated) updated.textContent = 'Gagal memuat: ' + String(err?.message || 'koneksi bermasalah').slice(0, 110);
   } finally {
     if (manual && button) { button.disabled = false; button.textContent = '↻ Refresh'; }
   }
