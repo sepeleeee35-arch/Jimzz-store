@@ -4409,7 +4409,7 @@ async function jimzzSearchSongs(){
   if(status)status.textContent='Memeriksa video, lisensi, dan ketersediaan MP3…';
   if(btn){btn.disabled=true;btn.textContent='Memeriksa…';}
   try{
-    const words=(title+' '+artist).trim().replace(/[+-!(){}\[\]^"~*?:\\/]/g,' ').split(/\s+/).filter(Boolean);
+    const words=(title+' '+artist).trim().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
     const phrase=words.map(word=>'"'+word.replace(/"/g,'')+'"').join(' AND ');
     const q='mediatype:movies AND ('+phrase+') AND (licenseurl:*publicdomain* OR licenseurl:*creativecommons.org/licenses/by/*)';
     const params=new URLSearchParams({q,rows:'40',output:'json'});
