@@ -1343,14 +1343,14 @@ body::before,body::after{background:none!important;animation:none!important;filt
 
 <section class="tab-page" id="page-tools" aria-label="Tools pencari lagu">
   <div class="kategori jimzz-tools-wrap">
-    <div class="jimzz-tools-head"><div class="jimzz-tools-icon">🎵</div><div><h2>Music Finder</h2><p class="sub">Cari video yang berlisensi dan memiliki file MP3 unduhan langsung</p></div></div>
+    <div class="jimzz-tools-head"><div class="jimzz-tools-icon">🎵</div><div><h2>Music Finder</h2><p class="sub">Cari lagu dari beberapa katalog. Hasil tetap tampil meski tidak menyediakan MP3.</p></div></div>
     <div class="jimzz-tools-search">
-      <label for="jimzzSongQuery">Judul lagu</label>
-      <input id="jimzzSongQuery" type="search" maxlength="120" placeholder="Masukkan judul atau kata kunci video" autocomplete="off">
-      <label for="jimzzArtistQuery">Nama artis <span>(opsional, agar hasil lebih tepat)</span></label>
-      <input id="jimzzArtistQuery" type="search" maxlength="100" placeholder="Nama kreator / artis (opsional)" autocomplete="off">
-      <button type="button" id="jimzzSongSearchBtn" onclick="jimzzSearchSongs()">🔎 Cari video + MP3</button>
-      <div id="jimzzSongSearchStatus" class="jimzz-tools-status" aria-live="polite">Hanya video dengan lisensi sesuai dan file MP3 tersedia yang akan ditampilkan.</div>
+      <label for="jimzzSongQuery">Judul lagu / kata kunci</label>
+      <input id="jimzzSongQuery" type="search" maxlength="120" placeholder="Contoh: Faded Alan Walker" autocomplete="off">
+      <label for="jimzzArtistQuery">Nama artis <span>(opsional)</span></label>
+      <input id="jimzzArtistQuery" type="search" maxlength="100" placeholder="Nama artis" autocomplete="off">
+      <button type="button" id="jimzzSongSearchBtn" onclick="jimzzSearchSongs()">🔎 Cari lagu</button>
+      <div id="jimzzSongSearchStatus" class="jimzz-tools-status" aria-live="polite">Pencarian katalog dan ketersediaan MP3 diperiksa secara terpisah.</div>
     </div>
     <div id="jimzzSongResults" class="jimzz-song-results"></div>
     <div id="jimzzSongDetail" class="jimzz-song-detail"></div>
@@ -1378,15 +1378,16 @@ body::before,body::after{background:none!important;animation:none!important;filt
 .jimzz-song-meta{min-width:0;flex:1}
 .jimzz-song-title{font-size:12px;font-weight:850;line-height:1.4;overflow-wrap:anywhere}
 .jimzz-song-artist{margin-top:3px;color:#91a097;font-size:10px}
+.jimzz-song-tag{font-size:9px;color:#9fb3a6;white-space:nowrap}
 .jimzz-song-detail h3{font-size:16px;color:#00ff88;margin:0 0 4px}
 .jimzz-song-detail .artist{font-size:11px;color:#aab7ae;margin-bottom:13px}
-.jimzz-song-lyrics{white-space:pre-wrap;max-height:360px;overflow:auto;padding:13px;border-radius:11px;background:#050806;color:#e4eae5;font-size:11px;line-height:1.8}
 .jimzz-song-detail audio{width:100%;margin-top:12px;accent-color:#00ff88}
-.jimzz-song-source{margin-top:9px;color:#758078;font-size:9px;line-height:1.6}
+.jimzz-song-source{margin-top:9px;color:#9aa79e;font-size:10px;line-height:1.7;overflow-wrap:anywhere}
 .jimzz-song-source a{color:#00ff88}
-@media(max-width:480px){.jimzz-tools-wrap{padding-left:14px;padding-right:14px}.jimzz-tools-search,.jimzz-song-detail{padding:13px}.jimzz-tools-head h2{font-size:22px}}
+.jimzz-song-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.jimzz-song-actions a{display:inline-flex;align-items:center;justify-content:center;padding:10px 13px;border:1px solid #31513d;border-radius:10px;color:#00ff88;text-decoration:none;font-size:11px;font-weight:800}
+@media(max-width:480px){.jimzz-tools-wrap{padding-left:14px;padding-right:14px}.jimzz-tools-search,.jimzz-song-detail{padding:13px}.jimzz-tools-head h2{font-size:22px}.jimzz-song-tag{font-size:8px}}
 </style>
-
 
 <div class="bottom-nav">
   <button class="nav-item" data-tab="suntik" onclick="switchTab('suntik')"><span class="nav-icon">📱</span><span class="nav-label">Suntik All</span></button>
@@ -4348,7 +4349,7 @@ function toggleRecoveryPassword(inputId,button){
 </script>
 
 <script>
-/* Jimzz Store — owner-only licensed audio finder */
+/* Jimzz Store — owner-only broad music search; MP3 availability is independent */
 let jimzzSongSearchResults=[];
 let jimzzSearchRequest=0;
 function syncJimzzToolsAccess(){
@@ -4362,48 +4363,46 @@ function jimzzEscapeText(value){
 }
 function jimzzAllowedLicense(value){
   const license=String(value||'').toLowerCase().replace(/\/+$/,'');
-  return /^https?:\/\/creativecommons\.org\/(licenses\/by\/[0-9.]+|licenses\/by-sa\/[0-9.]+|publicdomain\/(mark|zero)\/[0-9.]+)$/.test(license)
-    || /^https?:\/\/(creativecommons\.org\/publicdomain\/zero\/1\.0|creativecommons\.org\/publicdomain\/mark\/1\.0)$/.test(license);
+  return /^https?:\/\/creativecommons\.org\/(licenses\/(by|by-sa)\/[0-9.]+|publicdomain\/(mark|zero)\/[0-9.]+)$/.test(license);
 }
 function jimzzArchiveFileUrl(identifier,fileName){
   return 'https://archive.org/download/'+encodeURIComponent(identifier)+'/'+String(fileName).split('/').map(encodeURIComponent).join('/');
 }
-function jimzzQueryTerms(value){
-  return String(value||'').normalize('NFKC').replace(/[^\p{L}\p{N}\s]/gu,' ').trim().split(/\s+/).filter(word=>word.length>1).slice(0,8);
-}
-async function jimzzArchiveSearch(query,rows=60){
+async function jimzzArchiveSearch(query,rows=35){
   const params=new URLSearchParams({q:query,rows:String(rows),output:'json'});
-  ['identifier','title','creator','licenseurl'].forEach(field=>params.append('fl[]',field));
+  ['identifier','title','creator','licenseurl','mediatype'].forEach(field=>params.append('fl[]',field));
   const response=await fetch('https://archive.org/advancedsearch.php?'+params.toString(),{cache:'no-store'});
-  if(!response.ok)throw new Error('Katalog pencarian sedang tidak tersedia.');
+  if(!response.ok)throw new Error('Katalog arsip sedang tidak tersedia.');
   const data=await response.json();
   return data.response?.docs||[];
 }
-async function jimzzFindLicensedMp3(doc){
+async function jimzzGetArchiveRecord(doc){
+  const base={source:'Internet Archive',title:doc.title||'Tanpa judul',artist:Array.isArray(doc.creator)?doc.creator.join(', '):String(doc.creator||'Artis tidak dicantumkan'),archiveUrl:'https://archive.org/details/'+encodeURIComponent(doc.identifier),mp3Url:'',license:doc.licenseurl||'',kind:'archive'};
   try{
     const response=await fetch('https://archive.org/metadata/'+encodeURIComponent(doc.identifier),{cache:'no-store'});
-    if(!response.ok)return null;
+    if(!response.ok)return base;
     const metadata=await response.json();
     const license=metadata.metadata?.licenseurl||doc.licenseurl||'';
-    if(!jimzzAllowedLicense(license))return null;
-    const files=(metadata.files||[]).filter(file=>{
-      const name=String(file.name||'');
-      return /\.mp3$/i.test(name)&&!file.private&&file.source!=='metadata'&&Number(file.size||0)>0;
-    });
-    if(!files.length)return null;
+    const files=(metadata.files||[]).filter(file=>/\.mp3$/i.test(String(file.name||''))&&!file.private&&file.source!=='metadata'&&Number(file.size||0)>0);
     files.sort((a,b)=>Number(a.size||0)-Number(b.size||0));
-    const file=files[0];
-    const creator=metadata.metadata?.creator||doc.creator||'Artis tidak dicantumkan';
-    return {
-      identifier:doc.identifier,
-      title:metadata.metadata?.title||doc.title||'Tanpa judul',
-      artist:Array.isArray(creator)?creator.join(', '):String(creator),
-      license,
-      mp3Url:jimzzArchiveFileUrl(doc.identifier,file.name),
-      archiveUrl:'https://archive.org/details/'+encodeURIComponent(doc.identifier),
-      fileName:file.name
-    };
-  }catch{return null;}
+    const result={...base,title:metadata.metadata?.title||base.title,artist:Array.isArray(metadata.metadata?.creator)?metadata.metadata.creator.join(', '):String(metadata.metadata?.creator||base.artist),license};
+    if(files.length&&jimzzAllowedLicense(license)){result.mp3Url=jimzzArchiveFileUrl(doc.identifier,files[0].name);result.kind='licensed-mp3';}
+    else if(files.length){result.kind='archive-audio-unverified';}
+    return result;
+  }catch{return base;}
+}
+async function jimzzSearchITunes(term){
+  const params=new URLSearchParams({term,media:'music',entity:'song',limit:'25',country:'id'});
+  const response=await fetch('https://itunes.apple.com/search?'+params.toString(),{cache:'no-store'});
+  if(!response.ok)throw new Error('Katalog musik tidak merespons.');
+  const data=await response.json();
+  return (data.results||[]).map(track=>({
+    source:'Apple Music / iTunes',kind:'preview',title:track.trackName||'Tanpa judul',artist:track.artistName||'Artis tidak dicantumkan',
+    album:track.collectionName||'',previewUrl:track.previewUrl||'',trackUrl:track.trackViewUrl||'',artworkUrl:track.artworkUrl100||''
+  }));
+}
+function jimzzNormalizeSongKey(song){
+  return (String(song.title||'')+' '+String(song.artist||'')).toLowerCase().replace(/[^a-z0-9\p{L}\p{N}]+/gu,' ').trim();
 }
 async function jimzzSearchSongs(){
   if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Developer Jimzz Store.','error');switchTab('home');return;}
@@ -4415,62 +4414,72 @@ async function jimzzSearchSongs(){
   jimzzSongSearchResults=[];
   if(detail)detail.innerHTML='';
   if(list)list.innerHTML='';
-  if(status)status.textContent='Mencari judul dan kecocokan terkait, lalu memeriksa lisensi serta file MP3…';
+  if(status)status.textContent='Mencari di katalog musik dan arsip…';
   if(btn){btn.disabled=true;btn.textContent='Mencari…';}
   try{
-    const terms=[...new Set([...jimzzQueryTerms(title),...jimzzQueryTerms(artist)])];
-    if(!terms.length)throw new Error('Kata kunci belum cukup jelas.');
-    const quoted=terms.map(term=>'"'+term.replace(/"/g,'')+'"');
-    const joined=quoted.join(' OR ');
-    const queries=[
-      'mediatype:movies AND ('+joined+')',
-      'mediatype:audio AND ('+joined+')',
-      '('+joined+')'
+    const query=(title+' '+artist).trim();
+    const broadQuery=title.trim();
+    const jobs=[
+      jimzzSearchITunes(query).catch(()=>[]),
+      jimzzSearchITunes(broadQuery).catch(()=>[]),
+      jimzzArchiveSearch('('+query.split(/\s+/).map(t=>'"'+t.replace(/"/g,'')+'"').join(' OR ')+')',45).catch(()=>[])
     ];
-    const docsById=new Map();
-    for(const query of queries){
-      if(docsById.size>=100)break;
-      const docs=await jimzzArchiveSearch(query,60);
-      for(const doc of docs)if(doc.identifier&&!docsById.has(doc.identifier))docsById.set(doc.identifier,doc);
-      if(requestId!==jimzzSearchRequest)return;
-      if(docsById.size>=12)break;
-    }
-    if(!docsById.size){if(status)status.textContent='Belum ada kecocokan di katalog. Coba judul singkat atau nama artis.';return;}
-    const candidates=[...docsById.values()].slice(0,80);
-    const checked=await Promise.all(candidates.map(jimzzFindLicensedMp3));
+    const [itunesA,itunesB,archiveDocs]=await Promise.all(jobs);
     if(requestId!==jimzzSearchRequest)return;
-    const found=checked.filter(Boolean);
-    const normalized=(title+' '+artist).toLocaleLowerCase();
-    found.sort((a,b)=>{
-      const score=s=>{const hay=(s.title+' '+s.artist).toLocaleLowerCase();return terms.reduce((n,t)=>n+(hay.includes(t.toLocaleLowerCase())?1:0),0)+(hay===normalized?5:0);};
+    const archiveUnique=[...new Map(archiveDocs.filter(d=>d.identifier).map(d=>[d.identifier,d])).values()].slice(0,35);
+    const archiveResults=await Promise.all(archiveUnique.map(jimzzGetArchiveRecord));
+    if(requestId!==jimzzSearchRequest)return;
+    const combined=[...itunesA,...itunesB,...archiveResults];
+    const unique=new Map();
+    for(const song of combined){
+      const key=jimzzNormalizeSongKey(song);
+      if(!key)continue;
+      const existing=unique.get(key);
+      if(!existing||(!existing.previewUrl&&!existing.mp3Url&&song.previewUrl)||(!existing.mp3Url&&song.mp3Url))unique.set(key,song);
+    }
+    const terms=query.toLowerCase().split(/\s+/).filter(t=>t.length>1);
+    const results=[...unique.values()];
+    results.sort((a,b)=>{
+      const score=s=>{const hay=(s.title+' '+s.artist).toLowerCase();return terms.reduce((n,t)=>n+(hay.includes(t)?1:0),0)+(hay===(query.toLowerCase())?4:0)+(s.mp3Url?2:0)+(s.previewUrl?1:0);};
       return score(b)-score(a);
     });
-    const unique=new Map();
-    for(const song of found)if(!unique.has(song.identifier))unique.set(song.identifier,song);
-    jimzzSongSearchResults=[...unique.values()].slice(0,10);
-    if(!jimzzSongSearchResults.length){
-      if(status)status.textContent='Ada hasil pencarian, tetapi tidak ditemukan file MP3 dengan lisensi terbuka yang dapat diverifikasi. Hasil tanpa MP3/lisensi tidak ditampilkan.';
-      return;
-    }
-    if(status)status.textContent='Ditemukan '+jimzzSongSearchResults.length+' hasil yang memiliki file MP3 langsung dan lisensi terbuka. Hasil terkait dapat berbeda dari judul persis.';
-    if(list)list.innerHTML=jimzzSongSearchResults.map((song,index)=>
-      '<button type="button" class="jimzz-song-option" onclick="jimzzSelectSong('+index+')"><span class="jimzz-song-number">'+(index+1)+'</span><span class="jimzz-song-meta"><span class="jimzz-song-title">'+jimzzEscapeText(song.title)+'</span><span class="jimzz-song-artist">'+jimzzEscapeText(song.artist)+'</span></span><span aria-hidden="true" style="color:#00ff88">›</span></button>'
-    ).join('');
+    jimzzSongSearchResults=results.slice(0,30);
+    if(!jimzzSongSearchResults.length){if(status)status.textContent='Tidak ada hasil dari katalog yang dapat diakses. Coba judul atau ejaan lain.';return;}
+    const mp3Count=jimzzSongSearchResults.filter(s=>s.mp3Url).length;
+    const previewCount=jimzzSongSearchResults.filter(s=>s.previewUrl).length;
+    if(status)status.textContent='Ditemukan '+jimzzSongSearchResults.length+' hasil · '+previewCount+' preview · '+mp3Count+' MP3 berlisensi terbuka. Lagu tanpa MP3 tetap ditampilkan.';
+    if(list)list.innerHTML=jimzzSongSearchResults.map((song,index)=>{
+      const tag=song.mp3Url?'MP3 berlisensi':song.previewUrl?'Preview audio':'Info / sumber';
+      return '<button type="button" class="jimzz-song-option" onclick="jimzzSelectSong('+index+')"><span class="jimzz-song-number">'+(index+1)+'</span><span class="jimzz-song-meta"><span class="jimzz-song-title">'+jimzzEscapeText(song.title)+'</span><span class="jimzz-song-artist">'+jimzzEscapeText(song.artist)+'</span></span><span class="jimzz-song-tag">'+tag+'</span></button>';
+    }).join('');
   }catch(error){
     if(requestId===jimzzSearchRequest&&status)status.textContent=error.message||'Pencarian gagal. Coba lagi.';
   }finally{
-    if(requestId===jimzzSearchRequest&&btn){btn.disabled=false;btn.textContent='🔎 Cari lagu + MP3';}
+    if(requestId===jimzzSearchRequest&&btn){btn.disabled=false;btn.textContent='🔎 Cari lagu';}
   }
 }
-async function jimzzSelectSong(index){
+function jimzzSelectSong(index){
   if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Developer Jimzz Store.','error');switchTab('home');return;}
   const song=jimzzSongSearchResults[index];if(!song)return;
   const detail=document.getElementById('jimzzSongDetail');if(!detail)return;
-  detail.innerHTML='<div style="color:#00ff88;font-size:10px;font-weight:900;letter-spacing:.7px;margin-bottom:8px;">HASIL DIPILIH · #'+(index+1)+'</div><h3>'+jimzzEscapeText(song.title)+'</h3><div class="artist">'+jimzzEscapeText(song.artist)+'</div><div class="jimzz-tools-status">Menyiapkan pemutar…</div>';
+  let audio='';
+  if(song.mp3Url){
+    audio='<div style="font-size:11px;font-weight:900;margin-top:15px">MP3 · LISENSI TERBUKA</div><audio controls preload="none" src="'+jimzzEscapeText(song.mp3Url)+'"></audio><div class="jimzz-song-source">File MP3 ditemukan pada sumber yang mencantumkan lisensi terbuka. Tetap periksa ketentuan lisensi pada halaman sumber.</div>';
+  }else if(song.previewUrl){
+    audio='<div style="font-size:11px;font-weight:900;margin-top:15px">PREVIEW AUDIO</div><audio controls preload="none" src="'+jimzzEscapeText(song.previewUrl)+'"></audio><div class="jimzz-song-source">Ini hanya preview dari katalog musik, bukan file MP3 penuh untuk diunduh.</div>';
+  }else if(song.kind==='archive-audio-unverified'){
+    audio='<div class="jimzz-song-source">Arsip menyediakan berkas audio, tetapi lisensi unduhannya tidak dapat diverifikasi. Karena itu, pemutar dan tautan unduh langsung tidak disediakan.</div>';
+  }else{
+    audio='<div class="jimzz-song-source">Preview audio dan MP3 unduhan tidak tersedia dari sumber yang ditemukan. Informasi lagu tetap ditampilkan.</div>';
+  }
+  const links=[];
+  if(song.trackUrl)links.push('<a href="'+jimzzEscapeText(song.trackUrl)+'" target="_blank" rel="noopener noreferrer">Buka halaman lagu resmi</a>');
+  if(song.archiveUrl)links.push('<a href="'+jimzzEscapeText(song.archiveUrl)+'" target="_blank" rel="noopener noreferrer">Buka halaman arsip</a>');
+  if(song.mp3Url)links.push('<a href="'+jimzzEscapeText(song.mp3Url)+'" target="_blank" rel="noopener noreferrer">Buka file MP3</a>');
+  detail.innerHTML='<div style="color:#00ff88;font-size:10px;font-weight:900;letter-spacing:.7px;margin-bottom:8px">HASIL DIPILIH · #'+(index+1)+'</div><h3>'+jimzzEscapeText(song.title)+'</h3><div class="artist">'+jimzzEscapeText(song.artist)+(song.album?' · '+jimzzEscapeText(song.album):'')+'</div>'+audio+'<div class="jimzz-song-actions">'+links.join('')+'</div><div class="jimzz-song-source">Sumber: '+jimzzEscapeText(song.source||'Katalog musik')+(song.license?' · Lisensi: '+jimzzEscapeText(song.license):'')+'</div>';
   detail.scrollIntoView({behavior:'smooth',block:'start'});
-  const audio='<audio controls preload="none" src="'+jimzzEscapeText(song.mp3Url)+'"></audio><div class="jimzz-song-source">MP3 langsung dari sumber yang mencantumkan lisensi terbuka. <a href="'+jimzzEscapeText(song.mp3Url)+'" target="_blank" rel="noopener noreferrer">Buka file MP3</a><br><a href="'+jimzzEscapeText(song.archiveUrl)+'" target="_blank" rel="noopener noreferrer">Periksa halaman sumber dan lisensi</a><br>Lisensi tercantum: '+jimzzEscapeText(song.license)+'</div>';
-  detail.innerHTML='<div style="color:#00ff88;font-size:10px;font-weight:900;letter-spacing:.7px;margin-bottom:8px;">HASIL DIPILIH · #'+(index+1)+'</div><h3>'+jimzzEscapeText(song.title)+'</h3><div class="artist">'+jimzzEscapeText(song.artist)+'</div><div style="font-size:11px;font-weight:900;margin:13px 0 7px;">LIRIK</div><div class="jimzz-song-lyrics">Lirik tidak ditemukan dari sumber lirik berlisensi yang dapat diverifikasi.</div><div style="font-size:11px;font-weight:900;margin:16px 0 0;">FILE MP3</div>'+audio;
 }
-document.addEventListener('DOMContentLoaded',syncJimzzToolsAccess);</script>
+document.addEventListener('DOMContentLoaded',syncJimzzToolsAccess);
+</script>
 </body>
 </html>
