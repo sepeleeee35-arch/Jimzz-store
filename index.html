@@ -1897,7 +1897,7 @@ function renderVisitorList() {
   }).join('');
 }
 async function loadVisitors(manual = false) {
-  if (!isOwnerAccount()) return;
+  if (!['owner','developer'].includes(getCurrentRole())) return;
   const refreshBtn = document.getElementById('visitorRefreshBtn');
   if (manual && refreshBtn) { refreshBtn.disabled = true; refreshBtn.textContent = 'Memuat…'; }
   try {
@@ -1939,7 +1939,7 @@ function renderAccountVisitorList() {
   }).join('');
 }
 async function loadAccountVisitors(manual = false) {
-  if (!isOwnerAccount()) return;
+  if (!['owner','developer'].includes(getCurrentRole())) return;
   const button = document.getElementById('accountVisitorRefreshBtn');
   if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
   try {
@@ -2655,12 +2655,13 @@ function applyAdminUI(){
   const menuTopup=document.getElementById('menuTopup');
   const info=document.getElementById('topupMaintenanceInfo');
   const owner=role==='owner';
+  const visitorManager=owner||role==='developer';
 
   // Admin/Owner mewarisi semua fitur Buyer/User.
   if(isAdmin){
     if(adminPanel)adminPanel.style.display='block';
-    if(visitorPanel)visitorPanel.style.display=owner?'block':'none';
-    if(accountVisitorPanel)accountVisitorPanel.style.display=owner?'block':'none';
+    if(visitorPanel)visitorPanel.style.display=visitorManager?'block':'none';
+    if(accountVisitorPanel)accountVisitorPanel.style.display=visitorManager?'block':'none';
     if(orderQueue)orderQueue.style.display=owner?'block':'none';
     if(statsPanel)statsPanel.style.display=owner?'block':'none';
     if(menuTopup){menuTopup.classList.remove('disabled');menuTopup.classList.add('admin-view');}
@@ -2668,7 +2669,8 @@ function applyAdminUI(){
       info.className='pengumuman admin-preview-info';
       info.innerHTML='<div class="pengumuman-header" style="justify-content:center;"><span style="font-size:20px;">👑</span><span class="pengumuman-title">MODE ADMIN — TEST ORDER</span></div><p class="pengumuman-text" style="text-align:center;">Kamu bisa <b>test order</b> produk yang masih maintenance.</p>';
     }
-    if(owner){loadVisitors();loadAccountVisitors();loadOrders();loadStats();}
+    if(visitorManager){loadVisitors();loadAccountVisitors();}
+    if(owner){loadOrders();loadStats();}
   }else{
     if(adminPanel)adminPanel.style.display='none';
     if(visitorPanel)visitorPanel.style.display='none';
