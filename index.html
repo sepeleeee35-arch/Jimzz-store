@@ -957,14 +957,16 @@ body::before,body::after{background:none!important;animation:none!important;filt
   <div class="jimzz-drawer-head"><div><div class="jimzz-drawer-brand">JIMZZ <span>STORE</span></div><div class="jimzz-drawer-caption">Menu utama</div></div><button type="button" class="jimzz-drawer-close" aria-label="Tutup menu" onclick="toggleJimzzMenu(false)">×</button></div>
   <nav class="jimzz-drawer-nav">
     <button type="button" onclick="jimzzMenuGo('home')"><span>🏠</span> Home</button>
-    <button type="button" onclick="openSettingsFromMenu()"><span>⚙️</span> Pengaturan akun</button>
-    <button type="button" onclick="openOrderHistory()"><span>🧾</span> Riwayat order</button>
     <div class="jimzz-drawer-divider"></div>
     <button type="button" onclick="jimzzMenuGo('suntik')"><span>📱</span> Suntik All Sosmed</button>
     <button type="button" onclick="jimzzMenuTopup()"><span>🎮</span> Top Up Game <small>MT</small></button>
     <button type="button" onclick="jimzzMenuGo('apk')"><span>🌐</span> Web/APK</button>
-    <button type="button" onclick="jimzzMenuGo('jpm')"><span>🚀</span> Layanan lainnya</button>
+    <button type="button" onclick="jimzzMenuGo('jpm')"><span>🚀</span> Nomor Virtual</button>
+    <div class="jimzz-drawer-divider"></div>
     <button type="button" id="jimzzToolsMenuItem" onclick="jimzzMenuGo('tools')" hidden><span>🎵</span> Tools <small>OWNER</small></button>
+    <button type="button" onclick="openOrderHistory()"><span>🧾</span> Riwayat order</button>
+    <button type="button" id="jimzzOwnerSettingsMenuItem" onclick="jimzzMenuGo('owner-settings')" hidden><span>👑</span> Pengaturan akun lengkap <small>OWNER</small></button>
+    <button type="button" onclick="openSettingsFromMenu()"><span>⚙️</span> Pengaturan akun</button>
   </nav>
   <div class="jimzz-drawer-foot">Jimzz Store · Digital Services</div>
 </aside>
@@ -1111,21 +1113,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
     </div>
   </section>
 
-  <section class="kategori" id="ownerAccountsSection" style="display:none;">
-    <div class="admin-panel owner-accounts-panel">
-      <div class="admin-panel-header"><span style="font-size:24px;">👑</span><span class="admin-panel-title">OWNER — KELOLA AKUN</span><button onclick="renderAccountManager()" style="margin-left:auto;background:rgba(255,215,0,.12);border:1px solid rgba(255,215,0,.45);color:#ffd700;padding:6px 10px;border-radius:8px;font-size:10px;font-weight:800;cursor:pointer;">↻</button></div>
-      <div id="ownerAccountSummary" style="color:#888;font-size:10px;margin:-8px 0 12px;">Memuat akun...</div>
-      <div class="owner-gift-box">
-        <div class="owner-gift-title">🎁 GIFT KOIN</div>
-        <div class="owner-gift-sub">Kirim koin ke akun USER/ADMIN. Koin owner sendiri tidak terbatas.</div>
-        <select id="giftTargetUser" class="owner-gift-input"><option value="">Pilih akun penerima...</option></select>
-        <input id="giftAmount" class="owner-gift-input" type="text" inputmode="numeric" autocomplete="off" placeholder="Jumlah koin, contoh 1000000000000000">
-        <button class="owner-gift-button" type="button" onclick="adjustCoinsToUser(1)">➕ Tambah Koin</button><button class="owner-gift-button" type="button" onclick="adjustCoinsToUser(-1)" style="background:linear-gradient(135deg,#ff6b6b,#ff9500);">➖ Kurangi Koin</button>
-        <div id="giftCoinsMsg" class="account-msg"></div>
-      </div>
-      <div id="ownerAccountList" class="owner-account-list"></div>
-    </div>
-  </section>
+
 
   <section class="kategori" id="adminPanelSection" style="display:none;">
     <div class="admin-panel">
@@ -1328,6 +1316,36 @@ body::before,body::after{background:none!important;animation:none!important;filt
   </section>
   <footer><p>© 2025 Jimzz Store — All Rights Reserved 😈</p></footer>
 </div>
+
+<section class="tab-page" id="page-owner-settings" aria-label="Pengaturan akun lengkap" style="display:none;">
+  <div class="kategori" style="max-width:820px;">
+    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 20px;">
+      <div style="width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:rgba(255,215,0,.12);border:1px solid rgba(255,215,0,.35);font-size:25px;">👑</div>
+      <div><h2 style="margin:0;text-align:left;">Pengaturan Akun <span class="accent">Lengkap</span></h2><p class="sub" style="margin:3px 0 0;text-align:left;">Pusat pengelolaan khusus Owner Jimzz Store.</p></div>
+    </div>
+    <section class="account-settings-section" style="margin-bottom:16px;">
+      <h3>Profil Owner</h3>
+      <p>Kelola koneksi Gmail dan Telegram melalui pengaturan akun.</p>
+      <button type="button" class="linked-secondary-btn" onclick="openSettingsFromOwnerPage()">⚙️ Buka pengaturan akun</button>
+    </section>
+  <section class="kategori" id="ownerAccountsSection" style="display:none;">
+    <div class="admin-panel owner-accounts-panel">
+      <div class="admin-panel-header"><span style="font-size:24px;">👑</span><span class="admin-panel-title">OWNER — KELOLA AKUN</span><button onclick="renderAccountManager()" style="margin-left:auto;background:rgba(255,215,0,.12);border:1px solid rgba(255,215,0,.45);color:#ffd700;padding:6px 10px;border-radius:8px;font-size:10px;font-weight:800;cursor:pointer;">↻</button></div>
+      <div id="ownerAccountSummary" style="color:#888;font-size:10px;margin:-8px 0 12px;">Memuat akun...</div>
+      <div class="owner-gift-box">
+        <div class="owner-gift-title">🎁 GIFT KOIN</div>
+        <div class="owner-gift-sub">Kirim koin ke akun USER/ADMIN. Koin owner sendiri tidak terbatas.</div>
+        <select id="giftTargetUser" class="owner-gift-input"><option value="">Pilih akun penerima...</option></select>
+        <input id="giftAmount" class="owner-gift-input" type="text" inputmode="numeric" autocomplete="off" placeholder="Jumlah koin, contoh 1000000000000000">
+        <button class="owner-gift-button" type="button" onclick="adjustCoinsToUser(1)">➕ Tambah Koin</button><button class="owner-gift-button" type="button" onclick="adjustCoinsToUser(-1)" style="background:linear-gradient(135deg,#ff6b6b,#ff9500);">➖ Kurangi Koin</button>
+        <div id="giftCoinsMsg" class="account-msg"></div>
+      </div>
+      <div id="ownerAccountList" class="owner-account-list"></div>
+    </div>
+  </section>
+  </div>
+  <footer><p>© 2025 Jimzz Store — All Rights Reserved 😈</p></footer>
+</section>
 
 <div class="tab-page" id="page-orders">
   <section class="kategori">
@@ -2653,9 +2671,13 @@ function applyAdminUI(){
   const orderQueue=document.getElementById('orderQueueSection');
   const statsPanel=document.getElementById('statsPanelSection');
   const menuTopup=document.getElementById('menuTopup');
+  const ownerSettingsMenu=document.getElementById('jimzzOwnerSettingsMenuItem');
+  const ownerSettingsPage=document.getElementById('page-owner-settings');
   const info=document.getElementById('topupMaintenanceInfo');
   const owner=role==='owner';
   const visitorManager=owner;
+  if(ownerSettingsMenu)ownerSettingsMenu.hidden=!owner;
+  if(ownerSettingsPage)ownerSettingsPage.style.display=owner?'':'none';
 
   // Admin/Owner mewarisi semua fitur Buyer/User.
   if(isAdmin){
@@ -3902,6 +3924,7 @@ function submitVirtualNumberDemoPurchase() {
 // SWITCH TAB
 // ============================================
 function switchTab(tab) {
+  if(tab==='owner-settings'&&!isOwnerAccount()){toggleJimzzMenu(false);showToast('Halaman ini hanya tersedia untuk Owner.','error');return;}
   if(tab==='tools'&&!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Owner Jimzz Store.','error');toggleJimzzMenu(false);return;}
   if(tab==='tools'&&isOwnerAccount()){syncJimzzToolsAccess();}
   if(tab==='jpm'){
@@ -3940,7 +3963,7 @@ function switchTab(tab) {
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.remove('active'));
   page.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));
-  const titles={home:'Jimzz Store',suntik:'Suntik All Sosmed',topup:'Top Up Game',apk:'Web/APK',jpm:'Layanan lainnya',orders:'Riwayat Order',music:'Musik',tools:'Tools'};
+  const titles={home:'Jimzz Store',suntik:'Suntik All Sosmed',topup:'Top Up Game',apk:'Web/APK',jpm:'Nomor Virtual',orders:'Riwayat Order',music:'Musik',tools:'Tools'};
   const title=document.getElementById('jimzzTopbarTitle');
   if(title)title.textContent=titles[tab]||page.querySelector('h2')?.innerText?.replace(/\\s+/g,' ').trim()||'Jimzz Store';
   toggleJimzzMenu(false);
@@ -3952,6 +3975,10 @@ function switchTab(tab) {
 function toggleJimzzMenu(open){
  const drawer=document.getElementById('jimzzSideMenu'),scrim=document.getElementById('jimzzMenuScrim'),trigger=document.getElementById('jimzzMenuTrigger'),show=Boolean(open);
  drawer?.classList.toggle('show',show);scrim?.classList.toggle('show',show);drawer?.setAttribute('aria-hidden',String(!show));trigger?.setAttribute('aria-expanded',String(show));document.body.style.overflow=show?'hidden':'';
+}
+function openSettingsFromOwnerPage(){
+ if(!isOwnerAccount()){showToast('Halaman ini hanya tersedia untuk Owner.','error');return;}
+ openAccountSettings();
 }
 function jimzzMenuGo(tab){toggleJimzzMenu(false);switchTab(tab);}
 function jimzzMenuTopup(){toggleJimzzMenu(false);handleTopupClick();}
