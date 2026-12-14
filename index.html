@@ -1230,7 +1230,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
         <span class="product-banner" style="display:inline-flex;margin-top:16px">FITUR DINONAKTIFKAN SEMENTARA</span>
       </div>
     </div>
-    <div id="virtualNumberDeveloperPreview" class="vn-shell" style="display:none">
+    <div id="virtualNumberOwnerPreview" class="vn-shell" style="display:none">
       <div class="vn-dev-banner">
         <div class="vn-dev-icon">🧰</div>
         <div><strong>PRATINJAU PENGEMBANGAN</strong><p>Alur pilih layanan sampai tombol beli. Harga, stok, dan pembelian di halaman ini masih simulasi UI—belum membuat order sungguhan.</p></div>
@@ -1566,7 +1566,7 @@ function openCoinInfo(){document.getElementById('coinInfoModal')?.classList.add(
 function closeCoinInfo(){document.getElementById('coinInfoModal')?.classList.remove('show');}
 function coinInfoLogin(){closeCoinInfo();openAccountModal();}
 let useCoinMode=!!getLoggedAccount()&&(getLoggedAccount().role==='owner'||localStorage.getItem('jimzz_use_coin')==='true');
-function toggleCoinHeader(){const account=getLoggedAccount();if(!account){useCoinMode=false;localStorage.setItem('jimzz_use_coin','false');renderCoinHeaderToggle();openCoinInfo();return;}if(account.role==='owner'){useCoinMode=true;localStorage.setItem('jimzz_use_coin','true');renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast('⭐ Diskon koin Developer selalu aktif dan saldo tidak terbatas.','success');return;}useCoinMode=!useCoinMode;localStorage.setItem('jimzz_use_coin',useCoinMode.toString());renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast(useCoinMode?'⭐ Koin AKTIF — otomatis dipakai di order':'❌ Koin NONAKTIF — tidak dipakai di order',useCoinMode?'success':'info');}
+function toggleCoinHeader(){const account=getLoggedAccount();if(!account){useCoinMode=false;localStorage.setItem('jimzz_use_coin','false');renderCoinHeaderToggle();openCoinInfo();return;}if(account.role==='owner'){useCoinMode=true;localStorage.setItem('jimzz_use_coin','true');renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast('⭐ Diskon koin Owner selalu aktif dan saldo tidak terbatas.','success');return;}useCoinMode=!useCoinMode;localStorage.setItem('jimzz_use_coin',useCoinMode.toString());renderCoinHeaderToggle();if(produkAktif)hitungTotal();showToast(useCoinMode?'⭐ Koin AKTIF — otomatis dipakai di order':'❌ Koin NONAKTIF — tidak dipakai di order',useCoinMode?'success':'info');}
 function renderCoinHeaderToggle(){const sw=document.getElementById('coinHeaderSwitch'),label=document.getElementById('coinHeaderLabel'),toggle=document.getElementById('coinHeaderToggle'),hint=document.getElementById('coinGuestLock'),account=getLoggedAccount(),logged=!!account;if(account?.role==='owner'){useCoinMode=true;localStorage.setItem('jimzz_use_coin','true');if(produkAktif)hitungTotal();}if(sw&&label){if(logged&&useCoinMode){sw.classList.add('active');label.classList.add('active');label.innerText='on';}else{sw.classList.remove('active');label.classList.remove('active');label.innerText='off';}}if(toggle)toggle.classList.toggle('locked',!logged);if(hint)hint.style.display=logged?'none':'inline';}
 
 // ============================================
@@ -1897,7 +1897,7 @@ function renderVisitorList() {
   }).join('');
 }
 async function loadVisitors(manual = false) {
-  if (!['owner','developer'].includes(getCurrentRole())) return;
+  if (getCurrentRole() !== 'owner') return;
   const refreshBtn = document.getElementById('visitorRefreshBtn');
   if (manual && refreshBtn) { refreshBtn.disabled = true; refreshBtn.textContent = 'Memuat…'; }
   try {
@@ -1939,7 +1939,7 @@ function renderAccountVisitorList() {
   }).join('');
 }
 async function loadAccountVisitors(manual = false) {
-  if (!['owner','developer'].includes(getCurrentRole())) return;
+  if (getCurrentRole() !== 'owner') return;
   const button = document.getElementById('accountVisitorRefreshBtn');
   if (manual && button) { button.disabled = true; button.textContent = 'Memuat…'; }
   try {
@@ -2655,7 +2655,7 @@ function applyAdminUI(){
   const menuTopup=document.getElementById('menuTopup');
   const info=document.getElementById('topupMaintenanceInfo');
   const owner=role==='owner';
-  const visitorManager=owner||role==='developer';
+  const visitorManager=owner;
 
   // Admin/Owner mewarisi semua fitur Buyer/User.
   if(isAdmin){
@@ -2842,7 +2842,7 @@ function openAccountSettings(){
   if(unlinkButton)unlinkButton.hidden=!u.telegramLinked;
   const role=u.role||'user',name=role==='owner'?'Jimzz':(u.username||'pengguna');
   const nameEl=document.getElementById('settingsProfileName'),roleEl=document.getElementById('settingsProfileRole'),iconEl=document.getElementById('settingsProfileIcon');
-  if(nameEl)nameEl.textContent=name;if(roleEl)roleEl.textContent=role==='owner'?'Developer':role==='admin'?'Admin':'User';if(iconEl)iconEl.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';
+  if(nameEl)nameEl.textContent=name;if(roleEl)roleEl.textContent=role==='owner'?'Owner':role==='admin'?'Admin':'User';if(iconEl)iconEl.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';
   document.body.style.overflow='hidden';
 }
 function logoutFromAccountSettings(){accountLogout();}
@@ -3109,7 +3109,7 @@ async function accountLogout(){
     accountLogoutInProgress=false;
   }
 }
-function updateAccountUI(){const user=getLoggedAccount(),btn=document.getElementById('accountButton'),profile=document.getElementById('accountProfile'),nameEl=document.getElementById('accountName'),roleEl=document.getElementById('accountRole');if(btn){btn.classList.add('account-hidden');btn.style.display='none';}if(profile){profile.classList.remove('show');profile.style.display='none';}if(nameEl)nameEl.textContent=user?.username||'';if(roleEl){const r=user?.role||'user';roleEl.textContent=r==='owner'?'Jimzz':r==='admin'?'ADMIN':'';roleEl.className='account-role '+r;roleEl.style.display='none';}const role=user?.role||'user',name=user?(role==='owner'?'Jimzz':(user.username||'pengguna')):'Guest',greeting=document.getElementById('jimzzSummaryGreeting'),sub=document.getElementById('jimzzSummarySub'),roleline=document.getElementById('jimzzSummaryRoleline'),avatar=document.getElementById('jimzzSummaryAvatar'),login=document.getElementById('jimzzSummaryLogin');if(greeting){const safeName=escapeAccountHtml(name);const mark=role==='user'?(user?'<span class="jimzz-user-star" aria-label="User">⭐</span>':''):(role==='admin'||role==='owner')?'<span class="jimzz-verified-mark" aria-label="Verified"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1D9BF0" d="M12 1.8l2.6 1.55 3.02-.15 1.33 2.72 2.72 1.33-.15 3.02L23.1 13l-1.55 2.6.15 3.02-2.72 1.33-1.33 2.72-3.02-.15L12 24.1l-2.6-1.55-3.02.15-1.33-2.72-2.72-1.33.15-3.02L.9 13l1.55-2.6-.15-3.02 2.72-1.33 1.33-2.72 3.02.15L12 1.8z"/><path fill="#fff" d="M10.1 15.9 6.7 12.5l1.6-1.6 1.8 1.8 5-5 1.6 1.6z"/></svg></span>':'';greeting.innerHTML=safeName+mark;}if(sub)sub.textContent='Welcome to Jimzz store';if(roleline){roleline.textContent=role==='admin'?'Admin':role==='owner'?'Developer':'';roleline.style.display=user&&(role==='admin'||role==='owner')?'inline-flex':'none';roleline.className='jimzz-account-roleline role-'+role;}if(avatar){avatar.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';avatar.className='jimzz-account-avatar role-'+(role==='owner'?'owner':role==='admin'?'admin':'user');}if(login)login.style.display=user?'none':'inline-flex';updateRoleBadge(role);renderCoinBalance();renderCoinHeaderToggle();renderMusicUploadControl();if(user?.id!==customMusicOwner)loadCustomMusic();}
+function updateAccountUI(){const user=getLoggedAccount(),btn=document.getElementById('accountButton'),profile=document.getElementById('accountProfile'),nameEl=document.getElementById('accountName'),roleEl=document.getElementById('accountRole');if(btn){btn.classList.add('account-hidden');btn.style.display='none';}if(profile){profile.classList.remove('show');profile.style.display='none';}if(nameEl)nameEl.textContent=user?.username||'';if(roleEl){const r=user?.role||'user';roleEl.textContent=r==='owner'?'Jimzz':r==='admin'?'ADMIN':'';roleEl.className='account-role '+r;roleEl.style.display='none';}const role=user?.role||'user',name=user?(role==='owner'?'Jimzz':(user.username||'pengguna')):'Guest',greeting=document.getElementById('jimzzSummaryGreeting'),sub=document.getElementById('jimzzSummarySub'),roleline=document.getElementById('jimzzSummaryRoleline'),avatar=document.getElementById('jimzzSummaryAvatar'),login=document.getElementById('jimzzSummaryLogin');if(greeting){const safeName=escapeAccountHtml(name);const mark=role==='user'?(user?'<span class="jimzz-user-star" aria-label="User">⭐</span>':''):(role==='admin'||role==='owner')?'<span class="jimzz-verified-mark" aria-label="Verified"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1D9BF0" d="M12 1.8l2.6 1.55 3.02-.15 1.33 2.72 2.72 1.33-.15 3.02L23.1 13l-1.55 2.6.15 3.02-2.72 1.33-1.33 2.72-3.02-.15L12 24.1l-2.6-1.55-3.02.15-1.33-2.72-2.72-1.33.15-3.02L.9 13l1.55-2.6-.15-3.02 2.72-1.33 1.33-2.72 3.02.15L12 1.8z"/><path fill="#fff" d="M10.1 15.9 6.7 12.5l1.6-1.6 1.8 1.8 5-5 1.6 1.6z"/></svg></span>':'';greeting.innerHTML=safeName+mark;}if(sub)sub.textContent='Welcome to Jimzz store';if(roleline){roleline.textContent=role==='admin'?'Admin':role==='owner'?'Owner':';roleline.style.display=user&&(role==='admin'||role==='owner')?'inline-flex':'none';roleline.className='jimzz-account-roleline role-'+role;}if(avatar){avatar.textContent=role==='owner'?'👑':role==='admin'?'⭐':'👤';avatar.className='jimzz-account-avatar role-'+(role==='owner'?'owner':role==='admin'?'admin':'user');}if(login)login.style.display=user?'none':'inline-flex';updateRoleBadge(role);renderCoinBalance();renderCoinHeaderToggle();renderMusicUploadControl();if(user?.id!==customMusicOwner)loadCustomMusic();}
 function updateRoleBadge(role){const badge=document.getElementById('roleBadge');if(!badge)return;badge.innerHTML='';badge.className='role-badge';}
 window.addEventListener('storage',e=>{if([JIMZZ_SESSION_KEY,JIMZZ_CACHE_KEY,GUEST_COINS_KEY].includes(e.key)){accountCache=null;updateAccountUI();renderCoinBalance();applyAdminUI();}});
 async function handleRecoveryLink(){
@@ -3902,13 +3902,13 @@ function submitVirtualNumberDemoPurchase() {
 // SWITCH TAB
 // ============================================
 function switchTab(tab) {
-  if(tab==='tools'&&!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Developer Jimzz Store.','error');toggleJimzzMenu(false);return;}
+  if(tab==='tools'&&!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Owner Jimzz Store.','error');toggleJimzzMenu(false);return;}
   if(tab==='tools'&&isOwnerAccount()){syncJimzzToolsAccess();}
   if(tab==='jpm'){
     const role=String(getCurrentRole()||'').toLowerCase();
-    const canPreview=role==='owner'||role==='admin'||role==='developer';
+    const canPreview=role==='owner'||role==='admin';
     const maintenance=document.getElementById('virtualNumberMaintenance');
-    const preview=document.getElementById('virtualNumberDeveloperPreview');
+    const preview=document.getElementById('virtualNumberOwnerPreview');
     if(maintenance)maintenance.style.display=canPreview?'none':'';
     if(preview)preview.style.display=canPreview?'':'none';
     const search=document.getElementById('virtualNumberServiceSearch');
@@ -4411,7 +4411,7 @@ function jimzzNormalizeSongKey(song){
   return (String(song.title||'')+' '+String(song.artist||'')).toLowerCase().replace(/[^a-z0-9\p{L}\p{N}]+/gu,' ').trim();
 }
 async function jimzzSearchSongs(){
-  if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Developer Jimzz Store.','error');switchTab('home');return;}
+  if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Owner Jimzz Store.','error');switchTab('home');return;}
   const requestId=++jimzzSearchRequest;
   const title=(document.getElementById('jimzzSongQuery')?.value||'').trim();
   const artist=(document.getElementById('jimzzArtistQuery')?.value||'').trim();
@@ -4455,7 +4455,7 @@ async function jimzzSearchSongs(){
   }
 }
 function jimzzSelectSong(index){
-  if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Developer Jimzz Store.','error');switchTab('home');return;}
+  if(!isOwnerAccount()){showToast('Tools hanya tersedia untuk akun Owner Jimzz Store.','error');switchTab('home');return;}
   const song=jimzzSongSearchResults[index];if(!song)return;
   const detail=document.getElementById('jimzzSongDetail');if(!detail)return;
   detail.innerHTML='<div style="color:#00ff88;font-size:10px;font-weight:900;letter-spacing:.7px;margin-bottom:8px">HASIL DIPILIH · #'+(index+1)+'</div><h3>'+jimzzEscapeText(song.title)+'</h3><div class="artist">'+jimzzEscapeText(song.artist)+' · '+jimzzEscapeText(song.album)+' · '+jimzzEscapeText(jimzzFormatDuration(song.durationSeconds))+'</div><div style="font-size:11px;font-weight:900;margin-top:15px">AUDIO LAGU PENUH</div><audio controls preload="none" src="'+jimzzEscapeText(song.mp3Url)+'"></audio><div class="jimzz-song-actions"><a href="'+jimzzEscapeText(song.archiveUrl)+'" target="_blank" rel="noopener noreferrer">Buka sumber lagu</a><a href="'+jimzzEscapeText(song.mp3Url)+'" target="_blank" rel="noopener noreferrer">Buka file audio</a></div><div class="jimzz-song-source">Sumber: '+jimzzEscapeText(song.source)+' · Lisensi: '+jimzzEscapeText(song.license)+'</div>';
