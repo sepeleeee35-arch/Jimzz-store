@@ -1376,9 +1376,10 @@ body::before,body::after{background:none!important;animation:none!important;filt
     <div class="jimzz-music-hero"><div><span class="jimzz-music-eyebrow">JIMZZ MUSIC EXPERIENCE</span><h2>Musik <span>Lengkap</span></h2><p>Atur koleksi, cari lagu, dan nikmati pemutaran musik dengan kontrol yang lebih lengkap.</p></div><div class="jimzz-music-hero-icon">♫</div></div>
     <div class="jimzz-music-stats"><div><strong id="jimzzMusicSongCount">0</strong><span>Lagu pribadi</span></div><div><strong id="jimzzMusicFavoriteCount">0</strong><span>Favorit</span></div><div><strong id="jimzzMusicUnlockState">Terkunci</strong><span>Status fitur</span></div></div>
     <div class="jimzz-music-now"><div class="jimzz-music-now-cover" id="jimzzMusicNowCover">♫</div><div class="jimzz-music-now-info"><small>SEDANG DIPUTAR</small><strong id="jimzzMusicNowTitle">Belum ada lagu</strong><span id="jimzzMusicNowArtist">Pilih lagu dari koleksimu</span></div><div class="jimzz-music-now-controls"><button type="button" aria-label="Lagu sebelumnya" onclick="prevSong()">⏮</button><button type="button" class="primary" id="jimzzFullPlayButton" aria-label="Putar atau jeda" onclick="togglePlay()">▶</button><button type="button" aria-label="Lagu berikutnya" onclick="nextSong()">⏭</button></div></div>
-    <div class="jimzz-music-tools"><label class="jimzz-music-search">⌕ <input id="jimzzMusicSearch" type="search" placeholder="Cari judul atau artis…" oninput="renderFullMusicList()"></label><button type="button" id="jimzzShuffleButton" onclick="toggleMusicShuffle()">🔀 Acak: Mati</button><button type="button" id="jimzzRepeatButton" onclick="cycleMusicRepeat()">🔁 Ulang: Semua</button><button type="button" id="jimzzFavoriteFilter" onclick="toggleMusicFavoriteFilter()">♡ Semua lagu</button><select id="jimzzMusicSort" aria-label="Urutkan lagu" onchange="renderFullMusicList()"><option value="added">Terbaru ditambahkan</option><option value="title">Judul A–Z</option><option value="artist">Artis A–Z</option></select></div>
-    <div class="jimzz-music-list-head"><div><h3>Koleksi musik</h3><p id="jimzzMusicListCaption">Semua lagu dalam playlist akunmu.</p></div><button type="button" onclick="document.getElementById('musicUploadInput')?.click()">＋ Tambah lagu</button></div>
-    <div class="jimzz-full-music-list" id="jimzzFullMusicList"></div><div class="jimzz-music-footer-note">Fitur lengkap terbuka selama koleksi lagu pribadi berjumlah minimal 10.</div>
+    <div class="jimzz-music-progress-panel"><div class="jimzz-music-progress-times"><span id="jimzzMusicCurrentTime">0:00</span><span id="jimzzMusicDuration">0:00</span></div><input id="jimzzMusicSeek" class="jimzz-music-range" type="range" min="0" max="0" step="0.1" value="0" aria-label="Posisi lagu" oninput="seekMusicTo(this.value)"><div class="jimzz-music-volume"><button type="button" id="jimzzMusicMuteButton" onclick="toggleMusicMute()" aria-label="Bisukan suara">🔊</button><input id="jimzzMusicVolume" class="jimzz-music-range volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" oninput="setMusicVolume(this.value)"><span id="jimzzMusicVolumeLabel">80%</span></div></div>
+    <div class="jimzz-music-tools"><label class="jimzz-music-search">⌕ <input id="jimzzMusicSearch" type="search" placeholder="Cari judul atau artis…" oninput="renderFullMusicList()"></label><select id="jimzzMusicFilter" aria-label="Filter koleksi" onchange="renderFullMusicList()"><option value="all">Semua lagu</option><option value="favorites">Favorit</option><option value="recent">Baru diputar</option></select><select id="jimzzMusicSort" aria-label="Urutkan lagu" onchange="renderFullMusicList()"><option value="added">Terbaru ditambahkan</option><option value="title">Judul A–Z</option><option value="artist">Artis A–Z</option></select><button type="button" id="jimzzShuffleButton" onclick="toggleMusicShuffle()">🔀 Acak: Mati</button><button type="button" id="jimzzRepeatButton" onclick="cycleMusicRepeat()">🔁 Ulang: Semua</button></div>
+    <div class="jimzz-music-list-head"><div><h3>Koleksi musik</h3><p id="jimzzMusicListCaption">Semua lagu dalam playlist akunmu.</p></div><div class="jimzz-music-list-actions"><button type="button" onclick="playAllMusic()">▶ Putar semua</button><button type="button" onclick="shufflePlayMusic()">🔀 Acak koleksi</button><button type="button" class="add" onclick="document.getElementById('musicUploadInput')?.click()">＋ Tambah lagu</button></div></div>
+    <div class="jimzz-full-music-list" id="jimzzFullMusicList"></div><div class="jimzz-music-footer-note" id="jimzzMusicStatus" aria-live="polite">Koleksi musik tersimpan di akunmu dan dapat diakses setelah login di perangkat lain.</div>
   </div>
 </section>
 
@@ -4076,27 +4077,43 @@ let customMusicSongs = [];
 let customMusicOwner = '';
 let customMusicLoadVersion = 0;
 const customMusicCache = new Map();
-function allMusicSongs(){return playlist.concat(customMusicSongs);}
+function allMusicSongs(){return customMusicSongs;}
 const JIMZZ_MUSIC_UNLOCK_COUNT=10;
-let musicShuffleEnabled=false,musicRepeatMode='all',musicFavorites=new Set(),musicFavoritesOnly=false;
+let musicShuffleEnabled=false,musicRepeatMode='all',musicFavorites=new Set(),musicHistory=[],musicVolume=0.8,musicMuted=false;
 function musicAccountKey(){return String(getLoggedAccount()?.id||'');}
 function musicPrefKey(){return 'jimzz_music_floating_'+musicAccountKey();}
+function musicFavoritesKey(){return 'jimzz_music_favorites_'+musicAccountKey();}
+function musicHistoryKey(){return 'jimzz_music_history_'+musicAccountKey();}
+function musicPlayerPrefsKey(){return 'jimzz_music_player_prefs_'+musicAccountKey();}
+function musicSongKey(song){return String(song?.path||song?.src||'');}
 function isFullMusicUnlocked(){return Boolean(musicAccountKey()&&customMusicSongs.length>=JIMZZ_MUSIC_UNLOCK_COUNT);}
-function loadMusicFavorites(){try{musicFavorites=new Set(JSON.parse(localStorage.getItem('jimzz_music_favorites_'+musicAccountKey())||'[]'));}catch{musicFavorites=new Set();}}
-function saveMusicFavorites(){try{localStorage.setItem('jimzz_music_favorites_'+musicAccountKey(),JSON.stringify([...musicFavorites]));}catch{}}
+function loadMusicFavorites(){try{const value=JSON.parse(localStorage.getItem(musicFavoritesKey())||'[]');musicFavorites=new Set(Array.isArray(value)?value:[]);}catch{musicFavorites=new Set();}}
+function saveMusicFavorites(){try{localStorage.setItem(musicFavoritesKey(),JSON.stringify([...musicFavorites]));}catch{}}
+function loadMusicHistory(){try{const value=JSON.parse(localStorage.getItem(musicHistoryKey())||'[]');musicHistory=Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,30):[];}catch{musicHistory=[];}}
+function saveMusicHistory(){try{localStorage.setItem(musicHistoryKey(),JSON.stringify(musicHistory.slice(0,30)));}catch{}}
+function rememberMusicTrack(song){const key=musicSongKey(song);if(!key)return;musicHistory=[key,...musicHistory.filter(item=>item!==key)].slice(0,30);saveMusicHistory();}
+function loadMusicPlayerPrefs(){try{const value=JSON.parse(localStorage.getItem(musicPlayerPrefsKey())||'{}');musicShuffleEnabled=Boolean(value.shuffle);musicRepeatMode=['all','one','off'].includes(value.repeat)?value.repeat:'all';musicVolume=Number.isFinite(Number(value.volume))?Math.max(0,Math.min(1,Number(value.volume))):0.8;musicMuted=Boolean(value.muted);}catch{musicShuffleEnabled=false;musicRepeatMode='all';musicVolume=0.8;musicMuted=false;}if(audio){audio.volume=musicVolume;audio.muted=musicMuted;}updateMusicControlLabels();}
+function saveMusicPlayerPrefs(){try{localStorage.setItem(musicPlayerPrefsKey(),JSON.stringify({shuffle:musicShuffleEnabled,repeat:musicRepeatMode,volume:musicVolume,muted:musicMuted}));}catch{}}
 function musicFloatingEnabled(){try{return localStorage.getItem(musicPrefKey())!=='0';}catch{return true;}}
 function setMusicFloatingBar(enabled){if(!musicAccountKey()||!isFullMusicUnlocked())return;try{localStorage.setItem(musicPrefKey(),enabled?'1':'0');}catch{}applyMusicFloatingBar();showToast(enabled?'Floating Music Bar ditampilkan.':'Floating Music Bar disembunyikan.','success');}
 function applyMusicFloatingBar(){const bar=document.getElementById('musicPlayer'),setting=document.getElementById('musicFloatingSetting'),toggle=document.getElementById('musicFloatingToggle'),loggedIn=Boolean(musicAccountKey()),unlocked=isFullMusicUnlocked(),visible=loggedIn&&(!unlocked||musicFloatingEnabled());if(bar){bar.style.setProperty('display',visible?'block':'none','important');bar.style.setProperty('visibility',visible?'visible':'hidden','important');bar.style.setProperty('opacity',visible?'1':'0','important');bar.style.setProperty('pointer-events',visible?'auto':'none','important');bar.style.setProperty('z-index','700','important');}if(setting)setting.hidden=!unlocked;if(toggle){toggle.checked=musicFloatingEnabled();toggle.disabled=!unlocked;}}
-function updateFullMusicAccess(){const user=Boolean(musicAccountKey()),unlocked=isFullMusicUnlocked(),menu=document.getElementById('jimzzFullMusicMenuItem'),badge=document.getElementById('jimzzMusicLockBadge'),page=document.getElementById('page-full-music');if(menu)menu.hidden=!user;if(badge)badge.textContent=unlocked?'TERBUKA':'TERKUNCI';if(page&&!unlocked&&page.classList.contains('active'))switchTab('home');const count=document.getElementById('jimzzMusicSongCount'),state=document.getElementById('jimzzMusicUnlockState');if(count)count.textContent=customMusicSongs.length;if(state)state.textContent=unlocked?'Terbuka':'Terkunci';applyMusicFloatingBar();if(unlocked){loadMusicFavorites();renderFullMusicList();}}
+function updateFullMusicAccess(){const user=Boolean(musicAccountKey()),unlocked=isFullMusicUnlocked(),menu=document.getElementById('jimzzFullMusicMenuItem'),badge=document.getElementById('jimzzMusicLockBadge'),page=document.getElementById('page-full-music');if(menu)menu.hidden=!user;if(badge)badge.textContent=unlocked?'TERBUKA':'TERKUNCI';if(page&&!unlocked&&page.classList.contains('active'))switchTab('home');const count=document.getElementById('jimzzMusicSongCount'),state=document.getElementById('jimzzMusicUnlockState');if(count)count.textContent=customMusicSongs.length;if(state)state.textContent=unlocked?'Terbuka':'Terkunci';applyMusicFloatingBar();if(unlocked){renderFullMusicList();updateMusicControlLabels();updateFullMusicNowPlaying();}}
 function jimzzOpenFullMusic(){toggleJimzzMenu(false);if(!musicAccountKey()){showToast('Login ke akun Jimzz Store untuk menggunakan Musik Lengkap.','warning');return;}if(!isFullMusicUnlocked()){showToast('Tambahkan 10 lagu untuk membuka fitur ini.','info');return;}switchTab('full-music');renderFullMusicList();updateFullMusicNowPlaying();}
-function toggleMusicShuffle(){musicShuffleEnabled=!musicShuffleEnabled;const b=document.getElementById('jimzzShuffleButton');if(b)b.textContent='🔀 Acak: '+(musicShuffleEnabled?'Aktif':'Mati');}
-function cycleMusicRepeat(){musicRepeatMode=musicRepeatMode==='all'?'one':musicRepeatMode==='one'?'off':'all';const b=document.getElementById('jimzzRepeatButton');if(b)b.textContent='🔁 Ulang: '+({all:'Semua',one:'Satu',off:'Mati'}[musicRepeatMode]);if(audio)audio.loop=false;}
-function playRandomMusic(){const songs=allMusicSongs();if(!songs.length)return;let i=currentSong;while(songs.length>1&&i===currentSong)i=Math.floor(Math.random()*songs.length);playSong(i);}
-function toggleMusicFavoriteFilter(){musicFavoritesOnly=!musicFavoritesOnly;const b=document.getElementById('jimzzFavoriteFilter');if(b)b.textContent=musicFavoritesOnly?'♥ Favorit saja':'♡ Semua lagu';renderFullMusicList();}
-function toggleMusicFavorite(index){const song=allMusicSongs()[index];if(!song)return;const key=song.path||song.src;if(musicFavorites.has(key))musicFavorites.delete(key);else musicFavorites.add(key);saveMusicFavorites();renderFullMusicList();}
+function updateMusicControlLabels(){const shuffle=document.getElementById('jimzzShuffleButton'),repeat=document.getElementById('jimzzRepeatButton'),volume=document.getElementById('jimzzMusicVolume'),volumeLabel=document.getElementById('jimzzMusicVolumeLabel'),mute=document.getElementById('jimzzMusicMuteButton');if(shuffle)shuffle.textContent='🔀 Acak: '+(musicShuffleEnabled?'Aktif':'Mati');if(repeat)repeat.textContent='🔁 Ulang: '+({all:'Semua',one:'Satu',off:'Mati'}[musicRepeatMode]);if(volume)volume.value=String(musicVolume);if(volumeLabel)volumeLabel.textContent=Math.round(musicVolume*100)+'%';if(mute)mute.textContent=musicMuted?'🔇':'🔊';}
+function formatMusicTime(seconds){if(!Number.isFinite(seconds)||seconds<0)return '0:00';const mins=Math.floor(seconds/60),secs=Math.floor(seconds%60);return mins+':'+String(secs).padStart(2,'0');}
+function updateMusicProgress(){const seek=document.getElementById('jimzzMusicSeek'),current=document.getElementById('jimzzMusicCurrentTime'),duration=document.getElementById('jimzzMusicDuration');if(seek){seek.max=String(Number.isFinite(audio?.duration)?audio.duration:0);seek.value=String(Number.isFinite(audio?.currentTime)?audio.currentTime:0);seek.disabled=!Number.isFinite(audio?.duration)||audio.duration<=0;}if(current)current.textContent=formatMusicTime(audio?.currentTime||0);if(duration)duration.textContent=formatMusicTime(audio?.duration||0);}
+function seekMusicTo(value){if(audio&&Number.isFinite(audio.duration)&&audio.duration>0)audio.currentTime=Math.max(0,Math.min(audio.duration,Number(value)||0));}
+function setMusicVolume(value){musicVolume=Math.max(0,Math.min(1,Number(value)||0));if(audio){audio.volume=musicVolume;if(musicVolume>0){audio.muted=false;musicMuted=false;}}saveMusicPlayerPrefs();updateMusicControlLabels();}
+function toggleMusicMute(){if(!audio)return;audio.muted=!audio.muted;musicMuted=audio.muted;saveMusicPlayerPrefs();updateMusicControlLabels();}
+function toggleMusicShuffle(){musicShuffleEnabled=!musicShuffleEnabled;saveMusicPlayerPrefs();updateMusicControlLabels();}
+function cycleMusicRepeat(){musicRepeatMode=musicRepeatMode==='all'?'one':musicRepeatMode==='one'?'off':'all';saveMusicPlayerPrefs();updateMusicControlLabels();}
+function playRandomMusic(){const songs=allMusicSongs();if(!songs.length)return;let i=currentSong;if(songs.length>1){do{i=Math.floor(Math.random()*songs.length);}while(i===currentSong);}playSong(i);}
+function playAllMusic(){if(!allMusicSongs().length){showToast('Tambahkan lagu terlebih dahulu.','info');return;}playSong(0);}
+function shufflePlayMusic(){if(!allMusicSongs().length){showToast('Tambahkan lagu terlebih dahulu.','info');return;}musicShuffleEnabled=true;saveMusicPlayerPrefs();updateMusicControlLabels();playRandomMusic();}
+function toggleMusicFavorite(index){const song=allMusicSongs()[index];if(!song)return;const key=musicSongKey(song);if(musicFavorites.has(key))musicFavorites.delete(key);else musicFavorites.add(key);saveMusicFavorites();renderFullMusicList();}
 function jimzzMusicEscape(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
-function renderFullMusicList(){const host=document.getElementById('jimzzFullMusicList');if(!host||!isFullMusicUnlocked())return;const query=(document.getElementById('jimzzMusicSearch')?.value||'').trim().toLowerCase(),sort=document.getElementById('jimzzMusicSort')?.value||'added';let songs=allMusicSongs().map((song,index)=>({...song,_index:index,_key:song.path||song.src}));if(musicFavoritesOnly)songs=songs.filter(song=>musicFavorites.has(song._key));if(query)songs=songs.filter(song=>(song.judul+' '+song.artis).toLowerCase().includes(query));if(sort==='title')songs.sort((a,b)=>a.judul.localeCompare(b.judul,'id'));if(sort==='artist')songs.sort((a,b)=>a.artis.localeCompare(b.artis,'id'));if(sort==='added')songs.sort((a,b)=>Number(Boolean(b.custom))-Number(Boolean(a.custom))||b._index-a._index);const favCount=allMusicSongs().filter(song=>musicFavorites.has(song.path||song.src)).length,fc=document.getElementById('jimzzMusicFavoriteCount'),caption=document.getElementById('jimzzMusicListCaption');if(fc)fc.textContent=favCount;if(caption)caption.textContent=songs.length+' lagu ditampilkan · '+customMusicSongs.length+' lagu pribadi';if(!songs.length){host.innerHTML='<div class="jimzz-music-empty">Tidak ada lagu yang cocok. Coba kata kunci atau filter lain.</div>';return;}host.innerHTML=songs.map(song=>'<div class="jimzz-full-track '+(song._index===currentSong?'active':'')+'" onclick="playSong('+song._index+')"><div class="jimzz-full-track-cover">♫</div><div class="jimzz-full-track-info"><strong>'+jimzzMusicEscape(song.judul)+'</strong><span>'+jimzzMusicEscape(song.artis)+(song.custom?' · Koleksi pribadi':'')+'</span></div><div class="jimzz-full-track-actions"><button type="button" class="'+(musicFavorites.has(song._key)?'fav':'')+'" title="Favorit" onclick="event.stopPropagation();toggleMusicFavorite('+song._index+')">'+(musicFavorites.has(song._key)?'♥':'♡')+'</button>'+(song.custom?'<button type="button" title="Hapus lagu" onclick="event.stopPropagation();deletePersonalSong(\''+String(song.path||'').replace(/'/g,"\\'")+'\')">×</button>':'')+'</div></div>').join('');updateFullMusicNowPlaying();}
-function updateFullMusicNowPlaying(){const song=allMusicSongs()[currentSong]||null,title=document.getElementById('jimzzMusicNowTitle'),artist=document.getElementById('jimzzMusicNowArtist'),play=document.getElementById('jimzzFullPlayButton'),cover=document.getElementById('jimzzMusicNowCover');if(title)title.textContent=song?.judul||'Belum ada lagu';if(artist)artist.textContent=song?.artis||'Pilih lagu dari koleksimu';if(play)play.textContent=audio&&!audio.paused?'Ⅱ':'▶';if(cover)cover.textContent=song?.cover||'♫';}
+function renderFullMusicList(){const host=document.getElementById('jimzzFullMusicList');if(!host||!isFullMusicUnlocked())return;const query=(document.getElementById('jimzzMusicSearch')?.value||'').trim().toLowerCase(),sort=document.getElementById('jimzzMusicSort')?.value||'added',filter=document.getElementById('jimzzMusicFilter')?.value||'all';let songs=allMusicSongs().map((song,index)=>({...song,_index:index,_key:musicSongKey(song)}));if(filter==='favorites')songs=songs.filter(song=>musicFavorites.has(song._key));if(filter==='recent')songs=songs.filter(song=>musicHistory.includes(song._key)).sort((a,b)=>musicHistory.indexOf(a._key)-musicHistory.indexOf(b._key));if(query)songs=songs.filter(song=>(song.judul+' '+song.artis).toLowerCase().includes(query));if(filter!=='recent'){if(sort==='title')songs.sort((a,b)=>a.judul.localeCompare(b.judul,'id'));if(sort==='artist')songs.sort((a,b)=>a.artis.localeCompare(b.artis,'id'));if(sort==='added')songs.sort((a,b)=>b._index-a._index);}const favCount=allMusicSongs().filter(song=>musicFavorites.has(musicSongKey(song))).length,fc=document.getElementById('jimzzMusicFavoriteCount'),caption=document.getElementById('jimzzMusicListCaption');if(fc)fc.textContent=favCount;if(caption)caption.textContent=songs.length+' lagu ditampilkan · '+customMusicSongs.length+' lagu pribadi';if(!songs.length){host.innerHTML='<div class="jimzz-music-empty">'+(filter==='favorites'?'Belum ada lagu favorit. Tekan ♡ pada lagu untuk menyimpannya.':filter==='recent'?'Belum ada riwayat pemutaran. Putar lagu untuk melihatnya di sini.':'Tidak ada lagu yang cocok. Coba kata kunci lain.')+'</div>';return;}host.innerHTML=songs.map(song=>'<div class="jimzz-full-track '+(song._index===currentSong?'active':'')+'" onclick="playSong('+song._index+')"><div class="jimzz-full-track-cover">'+(song._index===currentSong&&audio&&!audio.paused?'♫':'♪')+'</div><div class="jimzz-full-track-info"><strong>'+jimzzMusicEscape(song.judul)+'</strong><span>'+jimzzMusicEscape(song.artis)+' · Koleksi pribadi</span></div><div class="jimzz-full-track-actions"><button type="button" class="'+(musicFavorites.has(song._key)?'fav':'')+'" title="Favorit" aria-label="Favorit" onclick="event.stopPropagation();toggleMusicFavorite('+song._index+')">'+(musicFavorites.has(song._key)?'♥':'♡')+'</button><button type="button" title="Hapus lagu" aria-label="Hapus lagu" onclick="event.stopPropagation();deletePersonalSongAt('+song._index+')">×</button></div></div>').join('');updateFullMusicNowPlaying();}
+function updateFullMusicNowPlaying(){const song=allMusicSongs()[currentSong]||null,title=document.getElementById('jimzzMusicNowTitle'),artist=document.getElementById('jimzzMusicNowArtist'),play=document.getElementById('jimzzFullPlayButton'),cover=document.getElementById('jimzzMusicNowCover');if(title)title.textContent=song?.judul||'Belum ada lagu';if(artist)artist.textContent=song?.artis||'Pilih lagu dari koleksimu';if(play)play.textContent=audio&&!audio.paused?'Ⅱ':'▶';if(cover)cover.textContent=song?.cover||'♫';updateMusicProgress();}
 async function loadCustomMusic(){
   const loadVersion=++customMusicLoadVersion;
   const account=getLoggedAccount(),owner=account?.id||'';
@@ -4104,6 +4121,10 @@ async function loadCustomMusic(){
     if(customMusicOwner&&customMusicSongs.length)customMusicCache.set(customMusicOwner,customMusicSongs);
     customMusicOwner=owner;
     customMusicSongs=owner?(customMusicCache.get(owner)||[]):[];
+    musicFavorites=new Set();musicHistory=[];musicShuffleEnabled=false;musicRepeatMode='all';musicVolume=0.8;musicMuted=false;
+    if(owner){loadMusicFavorites();loadMusicHistory();loadMusicPlayerPrefs();}
+    else if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
+    currentSong=0;
     renderPlaylist();
     updateFullMusicAccess();
   }
@@ -4180,9 +4201,18 @@ async function savePersonalSongDetails(){
 async function deletePersonalSong(path){
   if(!getLoggedAccount()||!path)return;
   if(!confirm('Hapus lagu ini dari koleksi akunmu?'))return;
-  try{await accountApi('music-delete',{path});customMusicSongs=customMusicSongs.filter(song=>song.path!==path);renderPlaylist();updateFullMusicAccess();showToast('Lagu dihapus.','success');}
-  catch(error){showToast(error.message||'Gagal menghapus lagu.','error');}
+  try{
+    const oldIndex=customMusicSongs.findIndex(song=>song.path===path),deletedSong=customMusicSongs[oldIndex];
+    await accountApi('music-delete',{path});
+    if(deletedSong&&musicSongKey(deletedSong)===musicSongKey(allMusicSongs()[currentSong])){if(audio){audio.pause();audio.removeAttribute('src');audio.load();}}
+    customMusicSongs=customMusicSongs.filter(song=>song.path!==path);
+    if(oldIndex>=0&&oldIndex<currentSong)currentSong--;
+    if(currentSong>=customMusicSongs.length)currentSong=Math.max(0,customMusicSongs.length-1);
+    if(deletedSong){const key=musicSongKey(deletedSong);musicFavorites.delete(key);musicHistory=musicHistory.filter(item=>item!==key);saveMusicFavorites();saveMusicHistory();}
+    renderPlaylist();updateFullMusicAccess();updateUI();showToast('Lagu dihapus dari koleksi akun.','success');
+  }catch(error){showToast(error.message||'Gagal menghapus lagu.','error');}
 }
+function deletePersonalSongAt(index){const song=allMusicSongs()[index];if(song?.path)deletePersonalSong(song.path);}
 function renderPlaylist() {
   audio = document.getElementById('audioPlayer');
   const musicList = document.getElementById('musicList');
@@ -4201,52 +4231,53 @@ function renderPlaylist() {
   `).join('');
 }
 function initMusicEvents() {
-  audio = document.getElementById('audioPlayer');
-  if (!audio) return;
-  audio.addEventListener('timeupdate', () => {
-    if (audio.duration) {
-      const percent = (audio.currentTime / audio.duration) * 100;
-      const fill = document.getElementById('progressFill');
-      if (fill) fill.style.width = percent + "%";
-    }
-  });
-  audio.addEventListener('play', updateUI);
-  audio.addEventListener('pause', updateUI);
-  audio.addEventListener('ended', () => {if(musicRepeatMode==='one'){audio.currentTime=0;audio.play().catch(()=>{});return;}if(musicShuffleEnabled){playRandomMusic();return;}if(musicRepeatMode==='all'){nextSong();return;}const songs=allMusicSongs();if(currentSong<songs.length-1)playSong(currentSong+1);else{audio.currentTime=0;updateUI();}});
-  audio.addEventListener('error', (e) => console.log('Gagal load:', (allMusicSongs()[currentSong]||playlist[0]).src));
+  audio=document.getElementById('audioPlayer');
+  if(!audio)return;
+  audio.volume=musicVolume;audio.muted=musicMuted;
+  audio.addEventListener('timeupdate',()=>{const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
+  audio.addEventListener('loadedmetadata',updateMusicProgress);
+  audio.addEventListener('durationchange',updateMusicProgress);
+  audio.addEventListener('play',updateUI);
+  audio.addEventListener('pause',updateUI);
+  audio.addEventListener('volumechange',()=>{musicMuted=audio.muted;updateMusicControlLabels();});
+  audio.addEventListener('ended',()=>{if(musicRepeatMode==='one'){audio.currentTime=0;audio.play().catch(()=>{});return;}const songs=allMusicSongs();if(musicShuffleEnabled&&songs.length>1){playRandomMusic();return;}if(currentSong<songs.length-1){playSong(currentSong+1);return;}if(musicRepeatMode==='all'&&songs.length){playSong(0);return;}audio.currentTime=0;updateUI();});
+  audio.addEventListener('error',()=>{const song=allMusicSongs()[currentSong];if(song)showToast('File audio gagal dimuat: '+song.judul,'error');});
+  updateMusicControlLabels();updateMusicProgress();
 }
 function playSong(i) {
-  const songs=allMusicSongs();
-  if(!songs[i])return;
-  currentSong = i;
-  audio.src = songs[i].src;
-  audio.loop = false;
-  audio.play().then(() => { updateUI(); renderPlaylist(); }).catch(err => { console.log('Play error:', err); updateUI(); renderPlaylist(); });
+  const songs=allMusicSongs(),song=songs[i];
+  if(!song||!song.src){showToast('File audio lagu ini tidak tersedia.','error');return;}
+  if(!audio)audio=document.getElementById('audioPlayer');
+  if(!audio)return;
+  currentSong=i;
+  audio.src=song.src;
+  audio.loop=false;
+  audio.volume=musicVolume;
+  audio.muted=musicMuted;
+  audio.load();
+  audio.play().then(()=>{rememberMusicTrack(song);updateUI();renderPlaylist();renderFullMusicList();}).catch(error=>{console.warn('Music playback:',error);updateUI();showToast('Lagu gagal diputar. Periksa koneksi atau file audio.','error');});
+  updateFullMusicNowPlaying();
 }
 function updateUI() {
-  const s = allMusicSongs()[currentSong] || playlist[0];
+  const song=allMusicSongs()[currentSong]||null;
   updateFullMusicNowPlaying();
-  const miniTitle = document.getElementById('miniTitle');
-  const miniArtist = document.getElementById('miniArtist');
-  const playMainBtn = document.getElementById('playMainBtn');
-  const musicCover = document.getElementById('musicCover');
-  if (miniTitle) miniTitle.innerText = s.judul;
-  if (miniArtist) miniArtist.innerText = s.artis;
-  if (playMainBtn) playMainBtn.innerText = audio && !audio.paused ? '⏸' : '▶';
-  if (musicCover) {
-    if (audio && !audio.paused) musicCover.classList.remove('paused');
-    else musicCover.classList.add('paused');
-  }
+  const miniTitle=document.getElementById('miniTitle'),miniArtist=document.getElementById('miniArtist'),playMainBtn=document.getElementById('playMainBtn'),musicCover=document.getElementById('musicCover');
+  if(miniTitle)miniTitle.innerText=song?.judul||'Belum ada lagu';
+  if(miniArtist)miniArtist.innerText=song?.artis||'Tambahkan lagu untuk mulai';
+  if(playMainBtn)playMainBtn.innerText=audio&&!audio.paused?'⏸':'▶';
+  if(musicCover){if(audio&&!audio.paused)musicCover.classList.remove('paused');else musicCover.classList.add('paused');}
+  updateMusicProgress();
 }
 function togglePlay() {
-  if (!audio) audio = document.getElementById('audioPlayer');
-  if (!audio.src || audio.src === '' || audio.src === window.location.href) { playSong(0); return; }
-  if (audio.paused) audio.play().catch(err => console.log('Play error:', err));
+  if(!audio)audio=document.getElementById('audioPlayer');
+  if(!allMusicSongs().length){showToast('Tambahkan lagu terlebih dahulu.','info');return;}
+  if(!audio.src||audio.src===window.location.href){playSong(currentSong);return;}
+  if(audio.paused)audio.play().catch(error=>{console.warn(error);showToast('Lagu tidak dapat dilanjutkan.','error');});
   else audio.pause();
-  setTimeout(updateUI, 100);
+  setTimeout(updateUI,80);
 }
-function nextSong() { const songs=allMusicSongs();currentSong=(currentSong+1)%songs.length;playSong(currentSong); }
-function prevSong() { const songs=allMusicSongs();currentSong=(currentSong-1+songs.length)%songs.length;playSong(currentSong); }
+function nextSong() {const songs=allMusicSongs();if(!songs.length)return;if(musicShuffleEnabled&&songs.length>1){playRandomMusic();return;}playSong((currentSong+1)%songs.length);}
+function prevSong() {const songs=allMusicSongs();if(!songs.length)return;if(audio&&audio.currentTime>3){audio.currentTime=0;updateMusicProgress();return;}const previous=musicHistory.slice(1).map(key=>songs.findIndex(song=>musicSongKey(song)===key)).find(index=>index>=0);playSong(previous>=0?previous:(currentSong-1+songs.length)%songs.length);}
 function toggleExpand() { document.getElementById('musicPlayer').classList.toggle('open'); }
 function seekAudio(e) {
   const bar = document.getElementById('progressBar');
@@ -4406,7 +4437,7 @@ function toggleRecoveryPassword(inputId,button){
     -webkit-user-select:text;
     user-select:text;
   }
-</style>
+.jimzz-music-progress-panel{margin:10px 0 14px;padding:13px 15px;border:1px solid rgba(255,255,255,.08);border-radius:15px;background:#0a100d}.jimzz-music-progress-times{display:flex;justify-content:space-between;color:#8fa397;font-size:10px;font-variant-numeric:tabular-nums;margin-bottom:7px}.jimzz-music-range{display:block;width:100%;height:5px;margin:0;accent-color:#00df80;cursor:pointer}.jimzz-music-range:disabled{opacity:.4;cursor:not-allowed}.jimzz-music-volume{display:flex;align-items:center;gap:10px;margin-top:13px}.jimzz-music-volume button{border:0;background:transparent;color:#eafff1;font-size:17px;padding:3px}.jimzz-music-range.volume{max-width:170px}.jimzz-music-volume span{min-width:34px;text-align:right;color:#91a398;font-size:10px;font-variant-numeric:tabular-nums}.jimzz-music-tools select{flex:1 1 135px;min-width:120px;padding:10px;border-radius:11px;background:#121d17;color:#eafff1;border:1px solid rgba(255,255,255,.1)}.jimzz-music-list-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.jimzz-music-list-actions button{border:1px solid rgba(255,255,255,.1);background:#121d17;color:#eafff1;border-radius:10px;padding:9px 10px;font-size:11px;font-weight:750}.jimzz-music-list-actions button.add{background:#00d978;color:#04150c;border:0}.jimzz-music-footer-note{overflow-wrap:anywhere}@media(max-width:520px){.jimzz-music-list-head{align-items:flex-start;flex-direction:column}.jimzz-music-list-actions{width:100%;justify-content:flex-start}.jimzz-music-list-actions button{flex:1 1 auto}.jimzz-music-volume{gap:7px}.jimzz-music-range.volume{max-width:none;flex:1}}</style>
 <script id="copy-protection-guard-script">
 (function(){
   'use strict';
