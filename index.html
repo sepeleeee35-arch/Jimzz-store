@@ -4119,11 +4119,11 @@ async function loadCustomMusic(){
   const account=getLoggedAccount(),owner=account?.id||'';
   if(owner!==customMusicOwner){
     if(customMusicOwner&&customMusicSongs.length)customMusicCache.set(customMusicOwner,customMusicSongs);
+    if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
     customMusicOwner=owner;
     customMusicSongs=owner?(customMusicCache.get(owner)||[]):[];
     musicFavorites=new Set();musicHistory=[];musicShuffleEnabled=false;musicRepeatMode='all';musicVolume=0.8;musicMuted=false;
     if(owner){loadMusicFavorites();loadMusicHistory();loadMusicPlayerPrefs();}
-    else if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
     currentSong=0;
     renderPlaylist();
     updateFullMusicAccess();
@@ -4214,19 +4214,20 @@ async function deletePersonalSong(path){
 }
 function deletePersonalSongAt(index){const song=allMusicSongs()[index];if(song?.path)deletePersonalSong(song.path);}
 function renderPlaylist() {
-  audio = document.getElementById('audioPlayer');
-  const musicList = document.getElementById('musicList');
-  if (!musicList) return;
+  audio=document.getElementById('audioPlayer');
+  const musicList=document.getElementById('musicList');
+  if(!musicList)return;
   renderMusicUploadControl();
   const songs=allMusicSongs();
-  musicList.innerHTML = songs.map((s, i) => `
-    <div class="music-item ${i === currentSong ? 'active' : ''}" onclick="playSong(${i})">
-      <div class="music-item-thumb">${s.cover}</div>
+  if(!songs.length){musicList.innerHTML='<div class="music-empty">Belum ada lagu. Tekan ＋ Tambah lagu untuk mulai membuat koleksi.</div>';updateUI();return;}
+  musicList.innerHTML=songs.map((song,index)=>`
+    <div class="music-item ${index===currentSong?'active':''}" onclick="playSong(${index})">
+      <div class="music-item-thumb">♫</div>
       <div class="music-item-info">
-        <div class="music-item-title">${s.judul}</div>
-        <div class="music-item-artist">${s.artis}</div>
+        <div class="music-item-title">${jimzzMusicEscape(song.judul)}</div>
+        <div class="music-item-artist">${jimzzMusicEscape(song.artis)}</div>
       </div>
-      ${s.custom?'<button type="button" class="music-delete-btn" title="Hapus lagu" onclick="event.stopPropagation();deletePersonalSong(\''+s.path+'\')">×</button>':''}
+      <button type="button" class="music-delete-btn" title="Hapus lagu" aria-label="Hapus lagu" onclick="event.stopPropagation();deletePersonalSongAt(${index})">×</button>
     </div>
   `).join('');
 }
