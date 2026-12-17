@@ -4309,7 +4309,7 @@ function drawMusicVisualizer(){
 function stopMusicVisualizer(){
   if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
   musicVisualizerFrame=0;
-  if(musicMirrorAudio&&!audio?.paused)musicMirrorAudio.pause();
+  if(musicMirrorAudio)musicMirrorAudio.pause();
   const canvas=document.getElementById('musicCover'),ctx=canvas?.getContext('2d');
   if(ctx){
     ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -4321,7 +4321,7 @@ function initMusicEvents() {
   audio=document.getElementById('audioPlayer');
   if(!audio)return;
   audio.volume=musicVolume;audio.muted=musicMuted;
-  audio.addEventListener('timeupdate',()=>{const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
+  audio.addEventListener('timeupdate',()=>{if(musicMirrorAudio&&!musicMirrorAudio.paused&&Math.abs(musicMirrorAudio.currentTime-audio.currentTime)>0.7){try{musicMirrorAudio.currentTime=audio.currentTime;}catch{}}const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
   audio.addEventListener('loadedmetadata',updateMusicProgress);
   audio.addEventListener('durationchange',updateMusicProgress);
   audio.addEventListener('play',()=>{setupMusicVisualizer();updateUI();});
