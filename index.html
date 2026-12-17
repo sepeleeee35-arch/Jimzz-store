@@ -4283,7 +4283,8 @@ function drawMusicVisualizer(){
   if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
   const canvas=document.getElementById('musicCover'),ctx=canvas?.getContext('2d');
   if(!canvas||!ctx||!musicAnalyser||!audio||audio.paused)return;
-  const w=canvas.width,h=canvas.height,bars=9,gap=5,barW=(w-gap*(bars-1))/bars;
+  const w=canvas.width,h=canvas.height,barsPerSide=4,gap=5,barW=7;
+  const centerX=w/2,centerY=h/2;
   const render=()=>{
     if(!audio||audio.paused){musicVisualizerFrame=0;return;}
     musicAnalyser.getByteFrequencyData(musicVisualizerData);
@@ -4291,15 +4292,18 @@ function drawMusicVisualizer(){
     for(let i=0;i<musicVisualizerData.length;i++)energy+=musicVisualizerData[i];
     musicVisualizerHasSignal=energy>musicVisualizerData.length*2;
     ctx.clearRect(0,0,w,h);
-    for(let i=0;i<bars;i++){
-      const bin=Math.min(musicVisualizerData.length-1,Math.floor((i+1)*musicVisualizerData.length/(bars+1)));
+    const centerBin=Math.max(0,Math.floor(musicVisualizerData.length*.08));
+    const centerLevel=musicVisualizerHasSignal?musicVisualizerData[centerBin]/255:0;
+    for(let side=0;side<=barsPerSide;side++){
+      const bin=Math.min(musicVisualizerData.length-1,Math.floor(centerBin+side*musicVisualizerData.length*.105));
       const level=musicVisualizerHasSignal?musicVisualizerData[bin]/255:0;
-      const bh=musicVisualizerHasSignal?Math.max(4,level*(h-12)):8;
-      const x=i*(barW+gap),y=(h-bh)/2;
+      const bh=musicVisualizerHasSignal?Math.max(4,level*(h-14)):6;
+      const x=centerX-barW/2-side*(barW+gap);
       ctx.fillStyle='#00e676';
       ctx.shadowColor='rgba(0,230,118,.4)';
       ctx.shadowBlur=level>.15?5:0;
-      ctx.fillRect(x,y,barW,bh);
+      ctx.fillRect(x,centerY-bh/2,barW,bh);
+      if(side>0)ctx.fillRect(centerX-barW/2+(side*(barW+gap)),centerY-bh/2,barW,bh);
     }
     ctx.shadowBlur=0;
     musicVisualizerFrame=requestAnimationFrame(render);
