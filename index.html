@@ -380,10 +380,8 @@ footer { text-align: center; padding: 35px 20px; color: #444; font-size: 12px; b
 .btn-back:active { transform: scale(0.95); }
 .music-player { position: fixed; bottom: 90px; right: 12px; width: 230px; max-width: calc(100% - 24px); background: rgba(15,26,20,0.95); backdrop-filter: blur(15px); border: 1px solid #1e2e26; border-radius: 14px; box-shadow: 0 15px 40px rgba(0,0,0,0.8); z-index: 300; overflow: hidden; }
 .music-mini { display: flex; align-items: center; gap: 8px; padding: 9px 11px; cursor: pointer; }
-.music-cover { width: 32px; height: 32px; border-radius: 7px; background: #030306; display: flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; overflow: hidden; }
-.music-cover::before { content: ""; width: 2px; height: 4px; background: #00ff88; border-radius: 1px; box-shadow: 4px 0 0 #00ff88, 8px 0 0 #00ff88, 12px 0 0 #00ff88, -4px 0 0 #00ff88, -8px 0 0 #00ff88; animation: eqBar 0.8s ease-in-out infinite; }
-@keyframes eqBar { 0%, 100% { transform: scaleY(1); } 25% { transform: scaleY(2.5); } 50% { transform: scaleY(0.6); } 75% { transform: scaleY(3); } }
-.music-cover.paused::before { animation-play-state: paused; }
+.music-cover { width: 32px; height: 32px; border-radius: 7px; background: #030306; display: block; flex-shrink: 0; position: relative; overflow: hidden; }
+.music-cover.paused { opacity: .72; }
 .music-mini-info { flex: 1; min-width: 0; }
 .music-mini-title { font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .music-mini-artist { font-size: 9px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
@@ -1542,7 +1540,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
 
 <div class="music-player" id="musicPlayer">
   <div class="music-mini" onclick="toggleExpand()">
-    <div class="music-cover paused" id="musicCover"></div>
+    <canvas class="music-cover paused" id="musicCover" width="96" height="96" aria-label="Audio visualizer"></canvas>
     <div class="music-mini-info">
       <div class="music-mini-title" id="miniTitle">Lagu 1</div>
       <div class="music-mini-artist" id="miniArtist">Klik untuk buka</div>
@@ -4233,6 +4231,61 @@ function renderPlaylist() {
     </div>
   `).join('');
 }
+let musicAudioContext=null,musicAnalyser=null,musicSourceNode=null,musicVisualizerFrame=0,musicVisualizerData=null;
+function setupMusicVisualizer(){
+  if(!audio)return;
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)return;
+    if(!musicAudioContext){
+      musicAudioContext=new AudioContextClass();
+      musicAnalyser=musicAudioContext.createAnalyser();
+      musicAnalyser.fftSize=128;
+      musicAnalyser.smoothingTimeConstant=0.78;
+      musicVisualizerData=new Uint8Array(musicAnalyser.frequencyBinCount);
+      musicSourceNode=musicAudioContext.createMediaElementSource(audio);
+      musicSourceNode.connect(musicAnalyser);
+      musicAnalyser.connect(musicAudioContext.destination);
+    }
+    if(musicAudioContext.state==='suspended')musicAudioContext.resume();
+    drawMusicVisualizer();
+  }catch(error){console.warn('Audio visualizer unavailable:',error);}
+}
+function drawMusicVisualizer(){
+  if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
+  const canvas=document.getElementById('musicCover');
+  if(!canvas||!musicAnalyser||!audio||audio.paused)return;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const w=canvas.width,h=canvas.height,bars=9,gap=5,barW=(w-gap*(bars-1))/bars;
+  const render=()=>{
+    if(!audio||audio.paused){musicVisualizerFrame=0;return;}
+    musicAnalyser.getByteFrequencyData(musicVisualizerData);
+    ctx.clearRect(0,0,w,h);
+    for(let i=0;i<bars;i++){
+      const bin=Math.min(musicVisualizerData.length-1,Math.floor(i*musicVisualizerData.length/bars));
+      const level=musicVisualizerData[bin]/255;
+      const bh=Math.max(5,level*(h-12));
+      const x=i*(barW+gap),y=(h-bh)/2;
+      ctx.fillStyle='#00e676';
+      ctx.shadowColor='rgba(0,230,118,.55)';
+      ctx.shadowBlur=level>0.18?7:2;
+      const radius=barW/2;
+      ctx.beginPath();
+      ctx.roundRect(x,y,barW,bh,radius);
+      ctx.fill();
+    }
+    ctx.shadowBlur=0;
+    musicVisualizerFrame=requestAnimationFrame(render);
+  };
+  render();
+}
+function stopMusicVisualizer(){
+  if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
+  musicVisualizerFrame=0;
+  const canvas=document.getElementById('musicCover'),ctx=canvas?.getContext('2d');
+  if(ctx){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#00e676';for(let i=0;i<5;i++){const bh=12+(i%3)*8;ctx.fillRect(8+i*17,48-bh/2,8,bh);}}
+}
 function initMusicEvents() {
   audio=document.getElementById('audioPlayer');
   if(!audio)return;
@@ -4240,8 +4293,8 @@ function initMusicEvents() {
   audio.addEventListener('timeupdate',()=>{const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
   audio.addEventListener('loadedmetadata',updateMusicProgress);
   audio.addEventListener('durationchange',updateMusicProgress);
-  audio.addEventListener('play',updateUI);
-  audio.addEventListener('pause',updateUI);
+  audio.addEventListener('play',()=>{setupMusicVisualizer();updateUI();});
+  audio.addEventListener('pause',()=>{stopMusicVisualizer();updateUI();});
   audio.addEventListener('volumechange',()=>{musicMuted=audio.muted;updateMusicControlLabels();});
   audio.addEventListener('ended',()=>{if(musicRepeatMode==='one'){audio.currentTime=0;audio.play().catch(()=>{});return;}const songs=allMusicSongs();if(musicShuffleEnabled&&songs.length>1){playRandomMusic();return;}if(currentSong<songs.length-1){playSong(currentSong+1);return;}if(musicRepeatMode==='all'&&songs.length){playSong(0);return;}audio.currentTime=0;updateUI();});
   audio.addEventListener('error',()=>{const song=allMusicSongs()[currentSong];if(song)showToast('File audio gagal dimuat: '+song.judul,'error');});
@@ -4258,7 +4311,7 @@ function playSong(i) {
   audio.volume=musicVolume;
   audio.muted=musicMuted;
   audio.load();
-  audio.play().then(()=>{rememberMusicTrack(song);updateUI();renderPlaylist();renderFullMusicList();}).catch(error=>{console.warn('Music playback:',error);updateUI();showToast('Lagu gagal diputar. Periksa koneksi atau file audio.','error');});
+  audio.play().then(()=>{setupMusicVisualizer();rememberMusicTrack(song);updateUI();renderPlaylist();renderFullMusicList();}).catch(error=>{console.warn('Music playback:',error);updateUI();showToast('Lagu gagal diputar. Periksa koneksi atau file audio.','error');});
   updateFullMusicNowPlaying();
 }
 function updateUI() {
@@ -4268,7 +4321,7 @@ function updateUI() {
   if(miniTitle)miniTitle.innerText=song?.judul||'Belum ada lagu';
   if(miniArtist)miniArtist.innerText=song?.artis||'Tambahkan lagu untuk mulai';
   if(playMainBtn)playMainBtn.innerText=audio&&!audio.paused?'⏸':'▶';
-  if(musicCover){if(audio&&!audio.paused)musicCover.classList.remove('paused');else musicCover.classList.add('paused');}
+  if(musicCover){if(audio&&!audio.paused){musicCover.classList.remove('paused');setupMusicVisualizer();}else{musicCover.classList.add('paused');stopMusicVisualizer();}}
   updateMusicProgress();
 }
 function togglePlay() {
