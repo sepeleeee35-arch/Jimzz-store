@@ -4203,12 +4203,13 @@ async function deletePersonalSong(path){
   if(!getLoggedAccount()||!path)return;
   if(!confirm('Hapus lagu ini dari koleksi akunmu?'))return;
   try{
-    const oldIndex=customMusicSongs.findIndex(song=>song.path===path),deletedSong=customMusicSongs[oldIndex];
+    const oldIndex=customMusicSongs.findIndex(song=>song.path===path),deletedSong=customMusicSongs[oldIndex],globalIndex=playlist.length+oldIndex;
     await accountApi('music-delete',{path});
     if(deletedSong&&musicSongKey(deletedSong)===musicSongKey(allMusicSongs()[currentSong])){if(audio){audio.pause();audio.removeAttribute('src');audio.load();}}
     customMusicSongs=customMusicSongs.filter(song=>song.path!==path);
-    if(oldIndex>=0&&oldIndex<currentSong)currentSong--;
-    if(currentSong>=customMusicSongs.length)currentSong=Math.max(0,customMusicSongs.length-1);
+    if(globalIndex>=0&&globalIndex<currentSong)currentSong--;
+    const totalSongs=allMusicSongs().length;
+    if(currentSong>=totalSongs)currentSong=Math.max(0,totalSongs-1);
     if(deletedSong){const key=musicSongKey(deletedSong);musicFavorites.delete(key);musicHistory=musicHistory.filter(item=>item!==key);saveMusicFavorites();saveMusicHistory();}
     renderPlaylist();updateFullMusicAccess();updateUI();showToast('Lagu dihapus dari koleksi akun.','success');
   }catch(error){showToast(error.message||'Gagal menghapus lagu.','error');}
