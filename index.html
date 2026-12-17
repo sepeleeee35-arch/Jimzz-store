@@ -4090,7 +4090,7 @@ function saveMusicFavorites(){try{localStorage.setItem(musicFavoritesKey(),JSON.
 function loadMusicHistory(){try{const value=JSON.parse(localStorage.getItem(musicHistoryKey())||'[]');musicHistory=Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,30):[];}catch{musicHistory=[];}}
 function saveMusicHistory(){try{localStorage.setItem(musicHistoryKey(),JSON.stringify(musicHistory.slice(0,30)));}catch{}}
 function rememberMusicTrack(song){const key=musicSongKey(song);if(!key)return;musicHistory=[key,...musicHistory.filter(item=>item!==key)].slice(0,30);saveMusicHistory();}
-function loadMusicPlayerPrefs(){try{const value=JSON.parse(localStorage.getItem(musicPlayerPrefsKey())||'{}');musicShuffleEnabled=Boolean(value.shuffle);musicRepeatMode=['all','one','off'].includes(value.repeat)?value.repeat:'all';musicVolume=Number.isFinite(Number(value.volume))?Math.max(0,Math.min(1,Number(value.volume))):0.8;musicMuted=Boolean(value.muted);}catch{musicShuffleEnabled=false;musicRepeatMode='all';musicVolume=0.8;musicMuted=false;}if(audio){audio.volume=musicVolume;audio.muted=musicMuted;}updateMusicControlLabels();}
+function loadMusicPlayerPrefs(){try{const value=JSON.parse(localStorage.getItem(musicPlayerPrefsKey())||'{}');musicShuffleEnabled=Boolean(value.shuffle);musicRepeatMode=['all','one','off'].includes(value.repeat)?value.repeat:'all';musicVolume=Number.isFinite(Number(value.volume))?Math.max(0,Math.min(1,Number(value.volume))):0.8;musicMuted=Boolean(value.muted);}catch{musicShuffleEnabled=false;musicRepeatMode='all';musicVolume=0.8;musicMuted=false;}if(audio){audio.volume=musicVolume>0?musicVolume:0.8;audio.muted=false;musicMuted=false;}updateMusicControlLabels();}
 function saveMusicPlayerPrefs(){try{localStorage.setItem(musicPlayerPrefsKey(),JSON.stringify({shuffle:musicShuffleEnabled,repeat:musicRepeatMode,volume:musicVolume,muted:musicMuted}));}catch{}}
 function musicFloatingEnabled(){try{return localStorage.getItem(musicPrefKey())!=='0';}catch{return true;}}
 function setMusicFloatingBar(enabled){if(!musicAccountKey()||!isFullMusicUnlocked())return;try{localStorage.setItem(musicPrefKey(),enabled?'1':'0');}catch{}applyMusicFloatingBar();showToast(enabled?'Floating Music Bar ditampilkan.':'Floating Music Bar disembunyikan.','success');}
@@ -4231,25 +4231,9 @@ function renderPlaylist() {
     </div>
   `).join('');
 }
-function setupMusicVisualizer(){
-  // Keep playback on the native audio element. Web Audio routing can silence
-  // cross-origin media when the source server does not grant CORS access.
-  stopMusicVisualizer();
-}
+function setupMusicVisualizer(){}
 function drawMusicVisualizer(){}
-function stopMusicVisualizer(){
-  if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
-  musicVisualizerFrame=0;
-  const canvas=document.getElementById('musicCover'),ctx=canvas?.getContext('2d');
-  if(ctx){
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle='#00e676';
-    for(let i=0;i<5;i++){
-      const bh=12+(i%3)*8;
-      ctx.fillRect(8+i*17,48-bh/2,8,bh);
-    }
-  }
-}
+function stopMusicVisualizer(){}
 function initMusicEvents() {
   audio=document.getElementById('audioPlayer');
   if(!audio)return;
@@ -4272,8 +4256,9 @@ function playSong(i) {
   currentSong=i;
   audio.src=song.src;
   audio.loop=false;
-  audio.volume=musicVolume;
-  audio.muted=musicMuted;
+  audio.volume=musicVolume>0?musicVolume:0.8;
+  audio.muted=false;musicMuted=false;
+  saveMusicPlayerPrefs();
   audio.load();
   audio.play().then(()=>{setupMusicVisualizer();rememberMusicTrack(song);updateUI();renderPlaylist();renderFullMusicList();}).catch(error=>{console.warn('Music playback:',error);updateUI();showToast('Lagu gagal diputar. Periksa koneksi atau file audio.','error');});
   updateFullMusicNowPlaying();
