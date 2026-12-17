@@ -4231,60 +4231,24 @@ function renderPlaylist() {
     </div>
   `).join('');
 }
-let musicAudioContext=null,musicAnalyser=null,musicSourceNode=null,musicVisualizerFrame=0,musicVisualizerData=null;
 function setupMusicVisualizer(){
-  if(!audio)return;
-  try{
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-    if(!AudioContextClass)return;
-    if(!musicAudioContext){
-      musicAudioContext=new AudioContextClass();
-      musicAnalyser=musicAudioContext.createAnalyser();
-      musicAnalyser.fftSize=128;
-      musicAnalyser.smoothingTimeConstant=0.78;
-      musicVisualizerData=new Uint8Array(musicAnalyser.frequencyBinCount);
-      musicSourceNode=musicAudioContext.createMediaElementSource(audio);
-      musicSourceNode.connect(musicAnalyser);
-      musicAnalyser.connect(musicAudioContext.destination);
-    }
-    if(musicAudioContext.state==='suspended')musicAudioContext.resume();
-    drawMusicVisualizer();
-  }catch(error){console.warn('Audio visualizer unavailable:',error);}
+  // Keep playback on the native audio element. Web Audio routing can silence
+  // cross-origin media when the source server does not grant CORS access.
+  stopMusicVisualizer();
 }
-function drawMusicVisualizer(){
-  if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
-  const canvas=document.getElementById('musicCover');
-  if(!canvas||!musicAnalyser||!audio||audio.paused)return;
-  const ctx=canvas.getContext('2d');
-  if(!ctx)return;
-  const w=canvas.width,h=canvas.height,bars=9,gap=5,barW=(w-gap*(bars-1))/bars;
-  const render=()=>{
-    if(!audio||audio.paused){musicVisualizerFrame=0;return;}
-    musicAnalyser.getByteFrequencyData(musicVisualizerData);
-    ctx.clearRect(0,0,w,h);
-    for(let i=0;i<bars;i++){
-      const bin=Math.min(musicVisualizerData.length-1,Math.floor(i*musicVisualizerData.length/bars));
-      const level=musicVisualizerData[bin]/255;
-      const bh=Math.max(5,level*(h-12));
-      const x=i*(barW+gap),y=(h-bh)/2;
-      ctx.fillStyle='#00e676';
-      ctx.shadowColor='rgba(0,230,118,.55)';
-      ctx.shadowBlur=level>0.18?7:2;
-      const radius=barW/2;
-      ctx.beginPath();
-      ctx.roundRect(x,y,barW,bh,radius);
-      ctx.fill();
-    }
-    ctx.shadowBlur=0;
-    musicVisualizerFrame=requestAnimationFrame(render);
-  };
-  render();
-}
+function drawMusicVisualizer(){}
 function stopMusicVisualizer(){
   if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
   musicVisualizerFrame=0;
   const canvas=document.getElementById('musicCover'),ctx=canvas?.getContext('2d');
-  if(ctx){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#00e676';for(let i=0;i<5;i++){const bh=12+(i%3)*8;ctx.fillRect(8+i*17,48-bh/2,8,bh);}}
+  if(ctx){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#00e676';
+    for(let i=0;i<5;i++){
+      const bh=12+(i%3)*8;
+      ctx.fillRect(8+i*17,48-bh/2,8,bh);
+    }
+  }
 }
 function initMusicEvents() {
   audio=document.getElementById('audioPlayer');
