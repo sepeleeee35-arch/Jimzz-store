@@ -4170,7 +4170,7 @@ function renderMusicUploadControl(){
 function uploadPersonalSong(input){
   const file=input?.files?.[0];if(!file)return;
   if(!getLoggedAccount()){showToast('Login diperlukan untuk menambah lagu.','warning');input.value='';return;}
-  if(!file.type.startsWith('audio/')){showToast('Pilih file audio yang valid.','error');input.value='';return;}
+  if(!file.type.startsWith('audio/')&&!/\\.mp3$/i.test(file.name)){showToast('Pilih file audio MP3 yang valid.','error');input.value='';return;}
   pendingPersonalAudio={file,input};
   const raw=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
   const title=document.getElementById('musicEditTitle');
@@ -4704,8 +4704,42 @@ document.addEventListener('DOMContentLoaded',syncJimzzToolsAccess);
 <script id="jimzz-music-upgrade">
 let jimzzMusicMeta={},jimzzEditingPath=null;
 async function jimzzMusicHash(file){const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('');}
-function jimzzDecodeMp3Text(bytes,encoding){if(!bytes.length)return'';try{if(encoding===1||encoding===2){const little=encoding===1&&bytes[0]===255&&bytes[1]===254;let data=bytes;if(encoding===1&&((bytes[0]===255&&bytes[1]===254)||(bytes[0]===254&&bytes[1]===255)))data=bytes.slice(2);return new TextDecoder(little?'utf-16le':'utf-16be').decode(data).replace(/\\u0000+$/g,'').trim();}return new TextDecoder(encoding===3?'utf-8':'windows-1252').decode(bytes).replace(/\\u0000+$/g,'').trim();}catch{return'';}}
-async function jimzzReadMp3Tags(file){const bytes=new Uint8Array(await file.slice(0,Math.min(file.size,4*1024*1024)).arrayBuffer()),out={title:'',artist:'',album:'',lyrics:''};const textFrame=data=>{if(!data.length)return'';const enc=data[0];let end=data.indexOf(0,1);if(enc===1||enc===2){end=-1;for(let i=1;i+1<data.length;i+=2)if(data[i]===0&&data[i+1]===0){end=i;break;}}return jimzzDecodeMp3Text(data.slice(1,end<0?data.length:end),enc);};if(bytes.length>=10&&String.fromCharCode(...bytes.slice(0,3))==='ID3'){const version=bytes[3],size=((bytes[6]&127)<<21)|((bytes[7]&127)<<14)|((bytes[8]&127)<<7)|(bytes[9]&127);let pos=10,limit=Math.min(bytes.length,10+size);while(pos+10<=limit){const id=String.fromCharCode(...bytes.slice(pos,pos+4));if(!/^[A-Z0-9]{4}$/.test(id))break;const frameSize=version===4?((bytes[pos+4]&127)<<21)|((bytes[pos+5]&127)<<14)|((bytes[pos+6]&127)<<7)|(bytes[pos+7]&127):((bytes[pos+4]<<24)|(bytes[pos+5]<<16)|(bytes[pos+6]<<8)|bytes[pos+7]);if(!frameSize||frameSize<0||pos+10+frameSize>limit)break;const data=bytes.slice(pos+10,pos+10+frameSize);if(id==='TIT2')out.title=textFrame(data);else if(id==='TPE1')out.artist=textFrame(data);else if(id==='TALB')out.album=textFrame(data);else if(id==='USLT'&&data.length>4){let start=4,enc=data[0];if(enc===1||enc===2){while(start+1<data.length&&(data[start]!==0||data[start+1]!==0))start+=2;start+=2;}else{while(start<data.length&&data[start]!==0)start++;start++;}out.lyrics=jimzzDecodeMp3Text(data.slice(start),enc);}pos+=10+frameSize;}}if(bytes.length>=128&&String.fromCharCode(...bytes.slice(-128,-125))==='TAG'){const v1=(a,b)=>new TextDecoder('windows-1252').decode(bytes.slice(-128+a,-128+b)).replace(/\\u0000/g,'').trim();if(!out.title)out.title=v1(3,33);if(!out.artist)out.artist=v1(33,63);if(!out.album)out.album=v1(63,93);}return out;}
+function jimzzDecodeMp3Text(bytes,encoding){if(!bytes.length)return'';try{if(encoding===1||encoding===2){let little=encoding===1;if(bytes.length>1){if(bytes[0]===255&&bytes[1]===254){little=true;bytes=bytes.slice(2);}else if(bytes[0]===254&&bytes[1]===255){little=false;bytes=bytes.slice(2);}}return new TextDecoder(little?'utf-16le':'utf-16be').decode(bytes).replace(/\\u0000+$/g,'').trim();}return new TextDecoder(encoding===3?'utf-8':'windows-1252').decode(bytes).replace(/\\u0000+$/g,'').trim();}catch{return'';}}
+function jimzzMp3Unsync(data){const out=[];for(let i=0;i<data.length;i++){out.push(data[i]);if(data[i]===255&&data[i+1]===0)i++;}return new Uint8Array(out);}
+async function jimzzReadMp3Tags(file){
+ const bytes=new Uint8Array(await file.arrayBuffer()),out={title:'',artist:'',album:'',lyrics:''};
+ const synchsafe=(a)=>((a[0]&127)<<21)|((a[1]&127)<<14)|((a[2]&127)<<7)|(a[3]&127);
+ const decodeTextFrame=data=>{if(!data.length)return'';const enc=data[0];let end=data.length;if(enc===1||enc===2){for(let i=1;i+1<data.length;i+=2)if(data[i]===0&&data[i+1]===0){end=i;break;}}else{const z=data.indexOf(0,1);if(z>=0)end=z;}return jimzzDecodeMp3Text(data.slice(1,end),enc);};
+ if(bytes.length>=10&&String.fromCharCode(...bytes.slice(0,3))==='ID3'){
+  const version=bytes[3],flags=bytes[5],tagSize=synchsafe(bytes.slice(6,10));let pos=10,limit=Math.min(bytes.length,10+tagSize);
+  if(version===2&&((flags&0x40)!==0))pos+=6;
+  else if(version===3&&(flags&0x40)){if(pos+4<=limit)pos+=4+((bytes[pos]<<24)|(bytes[pos+1]<<16)|(bytes[pos+2]<<8)|bytes[pos+3]);}
+  else if(version===4&&(flags&0x40)){if(pos+4<=limit)pos+=synchsafe(bytes.slice(pos,pos+4));}
+  while(pos<limit){
+   const headerSize=version===2?6:10;if(pos+headerSize>limit)break;
+   const id=String.fromCharCode(...bytes.slice(pos,pos+(version===2?3:4)));
+   if(!/^[A-Z0-9]{3,4}$/.test(id)||/^\\x00+$/.test(id))break;
+   const frameSize=version===2?((bytes[pos+3]<<16)|(bytes[pos+4]<<8)|bytes[pos+5]):version===4?synchsafe(bytes.slice(pos+4,pos+8)):((bytes[pos+4]<<24)|(bytes[pos+5]<<16)|(bytes[pos+6]<<8)|bytes[pos+7]);
+   if(!frameSize||frameSize<0||pos+headerSize+frameSize>limit)break;
+   let data=bytes.slice(pos+headerSize,pos+headerSize+frameSize);
+   if(version===2&&(flags&0x40)){} 
+   if(version===3&&((bytes[pos+9]&0x80)!==0))data=data.slice(1);
+   if(version===4&&((bytes[pos+9]&0x02)!==0))data=jimzzMp3Unsync(data);
+   const titleIds=['TIT2','TT2'],artistIds=['TPE1','TP1'],albumIds=['TALB','TAL'],lyricsIds=['USLT','ULT'];
+   if(titleIds.includes(id))out.title=decodeTextFrame(data);
+   else if(artistIds.includes(id))out.artist=decodeTextFrame(data);
+   else if(albumIds.includes(id))out.album=decodeTextFrame(data);
+   else if(lyricsIds.includes(id)&&data.length>4){const enc=data[0];let p=4;if(enc===1||enc===2){while(p+1<data.length&&(data[p]!==0||data[p+1]!==0))p+=2;p+=2;}else{while(p<data.length&&data[p]!==0)p++;p++;}out.lyrics=jimzzDecodeMp3Text(data.slice(p),enc);}
+   pos+=headerSize+frameSize;
+  }
+  if(flags&0x80){const unsynced=jimzzMp3Unsync(bytes.slice(10,limit));const nested=new Blob([unsynced]);if(!out.title&&!out.artist&&!out.album){/* tag remains readable when frames are not affected */}}
+ }
+ if(bytes.length>=128&&String.fromCharCode(...bytes.slice(-128,-125))==='TAG'){
+  const v1=(a,b)=>new TextDecoder('windows-1252').decode(bytes.slice(bytes.length-128+a,bytes.length-128+b)).replace(/\\u0000/g,'').trim();
+  if(!out.title)out.title=v1(3,33);if(!out.artist)out.artist=v1(33,63);if(!out.album)out.album=v1(63,93);
+ }
+ return out;
+}
 async function jimzzLoadMusicMeta(){const data=await accountApi('music-meta');jimzzMusicMeta=data.records&&typeof data.records==='object'?data.records:{};return jimzzMusicMeta;}
 const jimzzOriginalLoadCustomMusic=loadCustomMusic;
 loadCustomMusic=async function(){const songs=await jimzzOriginalLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{const m=jimzzMusicMeta[song.path]||{};if(m.title)song.judul=m.title;if(m.artist)song.artis=m.artist;if(Object.prototype.hasOwnProperty.call(m,'lyrics'))song.lyrics=String(m.lyrics??'');});renderPlaylist();renderFullMusicList();}catch(e){console.warn('Music metadata:',e.message);}}return songs;};
