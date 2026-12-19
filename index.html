@@ -1583,7 +1583,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
 
 
 <div class="music-player" id="musicPlayer">
-  <div class="music-mini" onclick="openNowPlaying()">
+  <div class="music-mini" onclick="toggleExpand()">
     <canvas class="music-cover paused" id="musicCover" width="96" height="96" aria-label="Audio visualizer"></canvas>
     <div class="music-mini-info">
       <div class="music-mini-title" id="miniTitle">Lagu 1</div>
@@ -5056,5 +5056,59 @@ closeNowPlaying=function(){
  document.getElementById('jimzzNowPlayingOverlay')?.classList.remove('show');
  document.body.style.overflow='';
 };
+</script><script id="jimzz-cover-scan-reliability-fix">
+/* Retry cover extraction on demand and persist it only after successful parsing. */
+jimzzArtworkScanned.clear();
+jimzzArtworkPending.clear();
+jimzzExtractAudioArtwork=async function(file){
+ let lastError=null;
+ try{
+  if(!jimzzArtworkParserPromise)jimzzArtworkParserPromise=import('https://esm.sh/music-metadata-browser@2.5.6?bundle');
+  const parser=await jimzzArtworkParserPromise;
+  const parseBlob=parser.parseBlob||parser.default?.parseBlob||parser.default?.default?.parseBlob;
+  const parseBuffer=parser.parseBuffer||parser.default?.parseBuffer;
+  let metadata=null;
+  if(typeof parseBlob==='function')metadata=await parseBlob(file,{skipCovers:false});
+  if(!metadata&&typeof parseBuffer==='function'){
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   metadata=await parseBuffer(bytes,{mimeType:file.type||'',size:bytes.byteLength,path:file.name||''},{skipCovers:false});
+  }
+  const pictures=metadata?.common?.picture||[];
+  if(!pictures.length)return '';
+  const picture=pictures.find(p=>String(p.type||'').toLowerCase().includes('front'))||pictures[0];
+  const bytes=picture.data instanceof Uint8Array?picture.data:new Uint8Array(picture.data||[]);
+  if(!bytes.length||bytes.byteLength>8*1024*1024)return '';
+  const mime=/^image\/(jpeg|png|webp|gif)$/i.test(picture.format||'')?picture.format:'image/jpeg';
+  const blob=new Blob([bytes],{type:mime});
+  const bitmap=await createImageBitmap(blob),scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return '';}
+  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  return canvas.toDataURL('image/jpeg',.84);
+ }catch(error){lastError=error;console.warn('Cover art extraction failed:',lastError);return '';}
+};
+jimzzEnsureExistingSongCover=async function(song){
+ if(!song||!song.custom||song.coverArt||!song.src)return;
+ const key=musicSongKey(song);if(!key)return;
+ if(jimzzArtworkPending.has(key))return jimzzArtworkPending.get(key);
+ const task=(async()=>{try{
+  const response=await fetch(song.src,{mode:'cors',cache:'no-store'});
+  if(!response.ok)throw new Error('File audio tidak bisa diunduh untuk pemeriksaan cover (HTTP '+response.status+').');
+  const blob=await response.blob();
+  if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk dipindai otomatis.');
+  const cover=await jimzzExtractAudioArtwork(new File([blob],song.path?.split('/').pop()||'audio-file',{type:blob.type||'audio/mp4'}));
+  if(!cover){showToast('Cover art tidak berhasil dibaca dari file ini.','warning');return;}
+  song.coverArt=cover;
+  if(musicAccountKey()&&song.path){
+   const records={...jimzzMusicMeta,[song.path]:{...(jimzzMusicMeta[song.path]||{}),coverArt:cover}};
+   await accountApi('music-meta',{mode:'set',records});jimzzMusicMeta=records;
+  }
+  renderPlaylist();renderFullMusicList();updateUI();updateFullMusicNowPlaying();
+  showToast('Cover art lagu berhasil dipulihkan.','success');
+ }catch(error){console.warn('Existing song cover scan:',error);showToast('Cover belum bisa dibaca: '+(error.message||'periksa metadata file.'),'warning');}
+ finally{jimzzArtworkPending.delete(key);}})();
+ jimzzArtworkPending.set(key,task);return task;
+};
+/* The floating mini bar expands/collapses its playlist; only the Now Playing card opens the page. */
 </script></body>
 </html>
