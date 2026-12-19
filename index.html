@@ -4862,7 +4862,7 @@ async function jimzzEnsureExistingSongCover(song){
  const task=(async()=>{try{
   const response=await fetch(song.src,{mode:'cors'});if(!response.ok)throw new Error('Audio file tidak dapat dibaca');
   const blob=await response.blob();if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk pemeriksaan cover otomatis');
-  const cover=await jimzzExtractAudioArtwork({arrayBuffer:()=>blob.arrayBuffer()});
+  const cover=await jimzzExtractAudioArtwork(blob);
   jimzzArtworkScanned.add(key);
   if(!cover)return;
   song.coverArt=cover;
@@ -4914,6 +4914,7 @@ async function jimzzSetNowPlayingArtwork(song){
 function jimzzApplySongCovers(){
  const songs=allMusicSongs();
  document.querySelectorAll('#musicList .music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),art=jimzzSafeCoverArt(song?.coverArt);if(thumb){thumb.style.backgroundImage=art?'url("'+art+'")':'';thumb.textContent=art?'':'♫';}});
+ document.querySelectorAll('#jimzzFullMusicList .jimzz-full-track').forEach(item=>{const match=item.getAttribute('onclick')?.match(/playSong\((\d+)\)/),song=match?songs[Number(match[1])]:null,thumb=item.querySelector('.jimzz-full-track-cover'),art=jimzzSafeCoverArt(song?.coverArt);if(thumb){thumb.style.backgroundImage=art?'url("'+art+'")':'';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';if(art)thumb.textContent='';}});
  const mini=document.querySelector('.jimzz-music-now-cover'),song=getCurrentMusicSong(),art=jimzzSafeCoverArt(song?.coverArt);
  if(mini){mini.style.backgroundImage=art?'url("'+art+'")':'';mini.textContent=art?'':'♫';}
 }
