@@ -854,7 +854,17 @@ body::before,body::after{background:none!important;animation:none!important;filt
 #jimzzMusicNowCover{object-fit:cover}
 </style>
 
-</head>
+<style id="jimzz-now-playing-page-lyrics">
+.jimzz-now-playing-overlay{position:fixed!important;inset:0!important;display:none;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important;align-items:flex-start!important;justify-content:flex-start!important}
+.jimzz-now-playing-overlay.show{display:block!important}
+.jimzz-now-playing{min-height:100dvh!important;height:auto!important;max-height:none!important;justify-content:flex-start!important;gap:0!important;padding-bottom:calc(env(safe-area-inset-bottom) + 34px)!important}
+.jimzz-now-art-wrap{flex:0 0 auto!important;min-height:0!important;padding:clamp(20px,6vh,58px) 0!important}
+.jimzz-now-lyrics{width:100%;margin:30px 0 8px;padding:20px 0 24px;border-top:1px solid rgba(255,255,255,.24);color:#fff}
+.jimzz-now-lyrics-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;font-size:12px;letter-spacing:2px;font-weight:700}
+.jimzz-now-lyrics-head small{font-size:11px;letter-spacing:0;opacity:.75}
+.jimzz-now-lyrics-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:15px;color:rgba(255,255,255,.94);min-height:72px}
+.music-item-thumb{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important}
+</style></head>
 <body>
 <div id="siteVersion">v5.1.5</div>
 
@@ -1573,7 +1583,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
 
 
 <div class="music-player" id="musicPlayer">
-  <div class="music-mini" onclick="toggleExpand()">
+  <div class="music-mini" onclick="openNowPlaying()">
     <canvas class="music-cover paused" id="musicCover" width="96" height="96" aria-label="Audio visualizer"></canvas>
     <div class="music-mini-info">
       <div class="music-mini-title" id="miniTitle">Lagu 1</div>
@@ -1614,6 +1624,10 @@ body::before,body::after{background:none!important;animation:none!important;filt
    <button type="button" onclick="nextSong()" aria-label="Lagu berikutnya">▶|</button>
    <button type="button" id="jimzzNowPlayingRepeat" onclick="cycleMusicRepeat()" aria-label="Ulangi">⇄</button>
   </div>
+  <section class="jimzz-now-lyrics" aria-label="Lirik lagu">
+   <div class="jimzz-now-lyrics-head"><span>LIRIK</span><small id="jimzzNowPlayingLyricsTrack"></small></div>
+   <div id="jimzzNowPlayingLyrics" class="jimzz-now-lyrics-content">Lirik belum ditambahkan untuk lagu ini.</div>
+  </section>
  </div>
 </div>
 <div id="jimzzNowPlayingMoreMenu" class="jimzz-now-more-menu" onclick="if(event.target===this)toggleNowPlayingMoreMenu(false)"><div class="jimzz-now-more-card"><strong>Menu lagu</strong><button type="button" onclick="toggleNowPlayingMoreMenu(false);openSleepTimer()">◷ Timer tidur</button><button type="button" onclick="toggleNowPlayingMoreMenu(false);showCurrentSongInfo()">♫ Detail lagu</button><button type="button" onclick="toggleNowPlayingMoreMenu(false)">Tutup</button></div></div>
@@ -4974,5 +4988,73 @@ const jimzzOriginalApplyCovers= jimzzApplySongCovers;
 jimzzApplySongCovers=function(){jimzzOriginalApplyCovers();const songs=allMusicSongs();document.querySelectorAll('#musicList .music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),art=jimzzSafeCoverArt(song?.coverArt);if(thumb&&art){thumb.style.backgroundImage='url("'+art+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';thumb.textContent='';}});};
 const jimzzOriginalUploadCoverParser= jimzzExtractAudioArtwork;
 jimzzExtractAudioArtwork=async function(file){const result=await jimzzOriginalUploadCoverParser(file);return result||'';};
+</script><script id="jimzz-music-cover-lyrics-page-fix">
+/* Rehydrate all saved per-account metadata onto existing uploaded tracks. */
+const jimzzBaseLoadCustomMusicForCover=loadCustomMusic;
+loadCustomMusic=async function(){
+ const songs=await jimzzBaseLoadCustomMusicForCover();
+ if(!musicAccountKey())return songs;
+ try{
+  await jimzzLoadMusicMeta();
+  customMusicSongs.forEach(song=>{
+   const m=jimzzMusicMeta[song.path]||{};
+   if(m.title)song.judul=m.title;
+   if(m.artist)song.artis=m.artist;
+   if(m.album)song.album=m.album;
+   song.lyrics=String(m.lyrics||'');
+   song.coverArt=jimzzSafeCoverArt(m.coverArt||'');
+  });
+  customMusicCache.set(customMusicOwner,customMusicSongs);
+  renderPlaylist();renderFullMusicList();updateUI();
+ }catch(error){console.warn('Music metadata restore failed:',error);}
+ /* Scan already-uploaded audio files that have no saved cover yet. */
+ customMusicSongs.filter(song=>!song.coverArt).forEach(song=>{jimzzEnsureExistingSongCover(song).catch(error=>console.warn('Artwork scan:',error));});
+ return songs;
+};
+const jimzzBaseArtworkParser= jimzzExtractAudioArtwork;
+jimzzExtractAudioArtwork=async function(file){
+ try{
+  if(!jimzzArtworkParserPromise)jimzzArtworkParserPromise=import('https://esm.sh/music-metadata-browser@2.5.6?bundle');
+  const mod=await jimzzArtworkParserPromise;
+  const parseBlob=mod.parseBlob||mod.default?.parseBlob;
+  if(typeof parseBlob!=='function')throw new Error('music-metadata-browser parseBlob unavailable');
+  const metadata=await parseBlob(file);
+  const pictures=metadata?.common?.picture||[];
+  if(!pictures.length)return '';
+  const picture=pictures.find(p=>String(p.type||'').toLowerCase().includes('front'))||pictures[0];
+  const bytes=picture.data instanceof Uint8Array?picture.data:new Uint8Array(picture.data||[]);
+  if(!bytes.length||bytes.byteLength>8*1024*1024)return '';
+  const mime=/^image\/(jpeg|png|webp|gif)$/i.test(picture.format||'')?picture.format:'image/jpeg';
+  const blob=new Blob([bytes],{type:mime});
+  let bitmap;
+  try{bitmap=await createImageBitmap(blob);}catch{return '';}
+  const scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return '';}
+  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  return canvas.toDataURL('image/jpeg',.84);
+ }catch(error){console.warn('Embedded cover parser:',error);return '';}
+};
+const jimzzOldUpdateFullLyricsPage=updateFullMusicNowPlaying;
+updateFullMusicNowPlaying=function(){
+ jimzzOldUpdateFullLyricsPage();
+ const song=getCurrentMusicSong(),lyrics=document.getElementById('jimzzNowPlayingLyrics'),track=document.getElementById('jimzzNowPlayingLyricsTrack');
+ if(lyrics)lyrics.textContent=String(song?.lyrics||'').trim()||'Lirik belum ditambahkan untuk lagu ini.';
+ if(track)track.textContent=song?.judul||'';
+ const del=document.getElementById('jimzzNowPlayingDelete');if(del)del.style.display=song?.custom?'':'none';
+};
+const jimzzOldOpenNowPage=openNowPlaying;
+openNowPlaying=function(){
+ const song=getCurrentMusicSong();
+ if(song?.custom&&!song.coverArt)jimzzEnsureExistingSongCover(song);
+ jimzzOldOpenNowPage();
+ document.body.style.overflow='hidden';
+ const overlay=document.getElementById('jimzzNowPlayingOverlay');if(overlay)overlay.scrollTop=0;
+ updateFullMusicNowPlaying();
+};
+closeNowPlaying=function(){
+ document.getElementById('jimzzNowPlayingOverlay')?.classList.remove('show');
+ document.body.style.overflow='';
+};
 </script></body>
 </html>
