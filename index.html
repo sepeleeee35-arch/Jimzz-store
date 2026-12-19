@@ -4805,5 +4805,31 @@ renderPlaylist=function(){jimzzOldRenderPlaylist();const host=document.getElemen
 const jimzzOldLoadCustomMusic=loadCustomMusic;
 loadCustomMusic=async function(){const songs=await jimzzOldLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};song.coverArt=jimzzSafeCoverArt(meta.coverArt);if(meta.album)song.album=meta.album;});customMusicCache.set(customMusicOwner,customMusicSongs);renderPlaylist();renderFullMusicList();updateUI();}catch(error){console.warn('Audio artwork metadata:',error.message);}}return songs;};
 </script>
+
+<script id="jimzz-existing-audio-cover-scan">
+const jimzzArtworkScanned=new Set(),jimzzArtworkPending=new Map();
+async function jimzzEnsureExistingSongCover(song){
+ if(!song||!song.custom||song.coverArt||!song.src)return;
+ const key=musicSongKey(song);if(!key||jimzzArtworkScanned.has(key))return;
+ if(jimzzArtworkPending.has(key))return jimzzArtworkPending.get(key);
+ const task=(async()=>{try{
+  const response=await fetch(song.src,{mode:'cors'});if(!response.ok)throw new Error('Audio file tidak dapat dibaca');
+  const blob=await response.blob();if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk pemeriksaan cover otomatis');
+  const cover=await jimzzExtractAudioArtwork({arrayBuffer:()=>blob.arrayBuffer()});
+  jimzzArtworkScanned.add(key);
+  if(!cover)return;
+  song.coverArt=cover;
+  if(musicAccountKey()&&song.path){
+   const records={...jimzzMusicMeta,[song.path]:{...(jimzzMusicMeta[song.path]||{}),coverArt:cover}};
+   await accountApi('music-meta',{mode:'set',records});jimzzMusicMeta=records;
+  }
+  renderPlaylist();renderFullMusicList();updateUI();
+ }catch(error){jimzzArtworkScanned.add(key);console.warn('Existing audio artwork scan:',error.message);}
+ finally{jimzzArtworkPending.delete(key);}})();
+ jimzzArtworkPending.set(key,task);return task;
+}
+const jimzzOriginalPlaySongForArtwork=playSong;
+playSong=function(index){jimzzOriginalPlaySongForArtwork(index);const song=allMusicSongs()[index];if(song&&!song.coverArt)jimzzEnsureExistingSongCover(song);};
+</script>
 </body>
 </html>
