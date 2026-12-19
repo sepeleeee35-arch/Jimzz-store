@@ -5008,7 +5008,7 @@ loadCustomMusic=async function(){
   renderPlaylist();renderFullMusicList();updateUI();
  }catch(error){console.warn('Music metadata restore failed:',error);}
  /* Scan already-uploaded audio files that have no saved cover yet. */
- customMusicSongs.filter(song=>!song.coverArt).forEach(song=>{jimzzEnsureExistingSongCover(song).catch(error=>console.warn('Artwork scan:',error));});
+ /* Do not auto-scan every missing cover during library load; avoids repeated alerts and network requests. */
  return songs;
 };
 const jimzzBaseArtworkParser= jimzzExtractAudioArtwork;
@@ -5097,7 +5097,7 @@ jimzzEnsureExistingSongCover=async function(song){
   const blob=await response.blob();
   if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk dipindai otomatis.');
   const cover=await jimzzExtractAudioArtwork(new File([blob],song.path?.split('/').pop()||'audio-file',{type:blob.type||'audio/mp4'}));
-  if(!cover){showToast('Cover art tidak berhasil dibaca dari file ini.','warning');return;}
+  if(!cover){jimzzArtworkScanned.add(key);console.warn('No embedded cover art was extracted for',song.path);return;}
   song.coverArt=cover;
   if(musicAccountKey()&&song.path){
    const records={...jimzzMusicMeta,[song.path]:{...(jimzzMusicMeta[song.path]||{}),coverArt:cover}};
@@ -5105,10 +5105,13 @@ jimzzEnsureExistingSongCover=async function(song){
   }
   renderPlaylist();renderFullMusicList();updateUI();updateFullMusicNowPlaying();
   showToast('Cover art lagu berhasil dipulihkan.','success');
- }catch(error){console.warn('Existing song cover scan:',error);showToast('Cover belum bisa dibaca: '+(error.message||'periksa metadata file.'),'warning');}
+ }catch(error){jimzzArtworkScanned.add(key);console.warn('Existing song cover scan:',error);}
  finally{jimzzArtworkPending.delete(key);}})();
  jimzzArtworkPending.set(key,task);return task;
 };
 /* The floating mini bar expands/collapses its playlist; only the Now Playing card opens the page. */
+</script><script id="jimzz-cover-notification-throttle">
+/* Suppress repeated per-track cover scan notifications; report failures only in console. */
+const jimzzCoverFailureToastDisabled=true;
 </script></body>
 </html>
