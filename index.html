@@ -853,30 +853,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
 .jimzz-now-more-card button{display:block;width:100%;padding:15px 12px;text-align:left;border:0;border-top:1px solid #ffffff1a;background:transparent;color:#fff;font-size:15px}
 #jimzzMusicNowCover{object-fit:cover}
 </style>
-<script id="jimzz-cover-menu-fix">
-/* Stable local artwork for the four bundled Jimzz playlist tracks. */
-function jimzzBuildPlaylistCover(index){
- const themes=[
-  {a:'#073b46',b:'#19c6c2',c:'#d4fff9',symbol:'J',name:'JIMZZ / WAVE'},
-  {a:'#24164d',b:'#8957d8',c:'#f2dcff',symbol:'✦',name:'JIMZZ / NIGHT'},
-  {a:'#54252d',b:'#ec7b57',c:'#ffe2b8',symbol:'◈',name:'JIMZZ / GLOW'},
-  {a:'#153b29',b:'#78b85e',c:'#e4ffc9',symbol:'∞',name:'JIMZZ / FLOW'}
- ][index%4];
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+themes.a+'"/><stop offset="1" stop-color="'+themes.b+'"/></linearGradient><radialGradient id="r"><stop stop-color="'+themes.c+'" stop-opacity=".7"/><stop offset="1" stop-color="'+themes.c+'" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="48" fill="url(#g)"/><circle cx="256" cy="220" r="205" fill="url(#r)"/><circle cx="256" cy="220" r="142" fill="none" stroke="'+themes.c+'" stroke-opacity=".35" stroke-width="2"/><circle cx="256" cy="220" r="108" fill="none" stroke="'+themes.c+'" stroke-opacity=".55" stroke-width="3"/><path d="M70 340 Q160 260 256 340 T442 340" fill="none" stroke="'+themes.c+'" stroke-width="7" stroke-linecap="round" opacity=".7"/><text x="256" y="270" text-anchor="middle" font-size="150" font-family="Arial,sans-serif" font-weight="700" fill="'+themes.c+'">'+themes.symbol+'</text><text x="256" y="430" text-anchor="middle" font-size="27" letter-spacing="7" font-family="Arial,sans-serif" font-weight="700" fill="#fff">'+themes.name+'</text><text x="256" y="466" text-anchor="middle" font-size="15" letter-spacing="5" font-family="Arial,sans-serif" fill="#ffffffbb">PLAY YOUR MOMENT</text></svg>';
- return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
-}
-playlist.forEach((song,index)=>{song.coverArt=jimzzBuildPlaylistCover(index);});
-const jimzzOldSafeCover= jimzzSafeCoverArt;
-jimzzSafeCoverArt=function(value){return typeof value==='string'&&(/^data:image\/(jpeg|png|webp|gif);base64,/i.test(value)||/^data:image\/svg\+xml;base64,/i.test(value))?value:'';};
-function toggleNowPlayingMoreMenu(force){const el=document.getElementById('jimzzNowPlayingMoreMenu');if(!el)return;const open=typeof force==='boolean'?force:!el.classList.contains('show');el.classList.toggle('show',open);}
-function showCurrentSongInfo(){const song=getCurrentMusicSong();if(!song)return;showToast([song.judul,song.artis,song.album].filter(Boolean).join(' · '),'info');}
-const jimzzOriginalSetNowArtwork= jimzzSetNowPlayingArtwork;
-jimzzSetNowPlayingArtwork=async function(song){if(song&&!song.coverArt&&song.custom)await jimzzEnsureExistingSongCover(song);return jimzzOriginalSetNowArtwork(song);};
-const jimzzOriginalApplyCovers= jimzzApplySongCovers;
-jimzzApplySongCovers=function(){jimzzOriginalApplyCovers();const songs=allMusicSongs();document.querySelectorAll('#musicList .music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),art=jimzzSafeCoverArt(song?.coverArt);if(thumb&&art){thumb.style.backgroundImage='url("'+art+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';thumb.textContent='';}});};
-const jimzzOriginalUploadCoverParser= jimzzExtractAudioArtwork;
-jimzzExtractAudioArtwork=async function(file){const result=await jimzzOriginalUploadCoverParser(file);return result||'';};
-</script>
+
 </head>
 <body>
 <div id="siteVersion">v5.1.3</div>
@@ -4974,5 +4951,28 @@ function openNowPlaying(){if(!allMusicSongs().length){showToast('Belum ada lagu 
 function closeNowPlaying(){document.getElementById('jimzzNowPlayingOverlay')?.classList.remove('show');if(!document.getElementById('jimzzSleepOverlay')?.classList.contains('show'))document.body.style.overflow='';}
 const jimzzUploadRedesignOriginal=uploadPersonalSong;
 uploadPersonalSong=async function(input){await jimzzUploadRedesignOriginal(input);const p=pendingPersonalAudio;if(p?.file&&!p.coverArt){const cover=await jimzzExtractAudioArtwork(p.file);if(cover){p.coverArt=cover;const status=document.getElementById('jimzzMp3DetectStatus');if(status)status.textContent='Cover art tertanam ditemukan dan akan disimpan bersama lagu.';}}};
+</script><script id="jimzz-cover-menu-fix">
+/* Stable local artwork for the four bundled Jimzz playlist tracks. */
+function jimzzBuildPlaylistCover(index){
+ const themes=[
+  {a:'#073b46',b:'#19c6c2',c:'#d4fff9',symbol:'J',name:'JIMZZ / WAVE'},
+  {a:'#24164d',b:'#8957d8',c:'#f2dcff',symbol:'✦',name:'JIMZZ / NIGHT'},
+  {a:'#54252d',b:'#ec7b57',c:'#ffe2b8',symbol:'◈',name:'JIMZZ / GLOW'},
+  {a:'#153b29',b:'#78b85e',c:'#e4ffc9',symbol:'∞',name:'JIMZZ / FLOW'}
+ ][index%4];
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+themes.a+'"/><stop offset="1" stop-color="'+themes.b+'"/></linearGradient><radialGradient id="r"><stop stop-color="'+themes.c+'" stop-opacity=".7"/><stop offset="1" stop-color="'+themes.c+'" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="48" fill="url(#g)"/><circle cx="256" cy="220" r="205" fill="url(#r)"/><circle cx="256" cy="220" r="142" fill="none" stroke="'+themes.c+'" stroke-opacity=".35" stroke-width="2"/><circle cx="256" cy="220" r="108" fill="none" stroke="'+themes.c+'" stroke-opacity=".55" stroke-width="3"/><path d="M70 340 Q160 260 256 340 T442 340" fill="none" stroke="'+themes.c+'" stroke-width="7" stroke-linecap="round" opacity=".7"/><text x="256" y="270" text-anchor="middle" font-size="150" font-family="Arial,sans-serif" font-weight="700" fill="'+themes.c+'">'+themes.symbol+'</text><text x="256" y="430" text-anchor="middle" font-size="27" letter-spacing="7" font-family="Arial,sans-serif" font-weight="700" fill="#fff">'+themes.name+'</text><text x="256" y="466" text-anchor="middle" font-size="15" letter-spacing="5" font-family="Arial,sans-serif" fill="#ffffffbb">PLAY YOUR MOMENT</text></svg>';
+ return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
+}
+playlist.forEach((song,index)=>{song.coverArt=jimzzBuildPlaylistCover(index);});
+const jimzzOldSafeCover= jimzzSafeCoverArt;
+jimzzSafeCoverArt=function(value){return typeof value==='string'&&(/^data:image\/(jpeg|png|webp|gif);base64,/i.test(value)||/^data:image\/svg\+xml;base64,/i.test(value))?value:'';};
+function toggleNowPlayingMoreMenu(force){const el=document.getElementById('jimzzNowPlayingMoreMenu');if(!el)return;const open=typeof force==='boolean'?force:!el.classList.contains('show');el.classList.toggle('show',open);}
+function showCurrentSongInfo(){const song=getCurrentMusicSong();if(!song)return;showToast([song.judul,song.artis,song.album].filter(Boolean).join(' · '),'info');}
+const jimzzOriginalSetNowArtwork= jimzzSetNowPlayingArtwork;
+jimzzSetNowPlayingArtwork=async function(song){if(song&&!song.coverArt&&song.custom)await jimzzEnsureExistingSongCover(song);return jimzzOriginalSetNowArtwork(song);};
+const jimzzOriginalApplyCovers= jimzzApplySongCovers;
+jimzzApplySongCovers=function(){jimzzOriginalApplyCovers();const songs=allMusicSongs();document.querySelectorAll('#musicList .music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),art=jimzzSafeCoverArt(song?.coverArt);if(thumb&&art){thumb.style.backgroundImage='url("'+art+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';thumb.textContent='';}});};
+const jimzzOriginalUploadCoverParser= jimzzExtractAudioArtwork;
+jimzzExtractAudioArtwork=async function(file){const result=await jimzzOriginalUploadCoverParser(file);return result||'';};
 </script></body>
 </html>
