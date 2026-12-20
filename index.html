@@ -5237,5 +5237,328 @@ jimzzSetNowPlayingArtwork=async function(song){
  if(canvas){canvas.classList.toggle('is-active',!art);if(!art&&audio&&!audio.paused)setupMusicVisualizer();}
 };
 </script>
+
+<script id="jimzz-mediabunny-audio-reader">
+/*
+ * Single metadata pipeline:
+ * - Mediabunny reads native tags across supported media containers.
+ * - Attached-image metadata is preferred.
+ * - JPEG/MJPEG video tracks are inspected for M4A files that store cover art as a picture track.
+ * - Existing parser is retained only as a fallback.
+ */
+let jimzzMediabunnyModulePromise = null;
+const jimzzAudioInspectionCache = new WeakMap();
+
+async function jimzzGetMediabunny() {
+  if (!jimzzMediabunnyModulePromise) {
+    jimzzMediabunnyModulePromise = (async () => {
+      try {
+        return await import('https://esm.sh/mediabunny@1.66.8?bundle');
+      } catch (firstError) {
+        console.warn('Mediabunny esm.sh load failed; trying jsDelivr:', firstError);
+        return await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/+esm');
+      }
+    })();
+  }
+  return jimzzMediabunnyModulePromise;
+}
+
+function jimzzMetadataText(value) {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) return value.map(jimzzMetadataText).filter(Boolean).join(', ');
+  if (value instanceof Uint8Array) {
+    try { return new TextDecoder().decode(value).replace(/\0/g, '').trim(); } catch {}
+  }
+  return '';
+}
+
+async function jimzzImageBytesToCover(data, mimeType) {
+  try {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data || []);
+    if (!bytes.length || bytes.byteLength > 12 * 1024 * 1024) return '';
+    const safeMime = /^image\/(jpeg|png|webp|gif)$/i.test(mimeType || '') ? mimeType : 'image/jpeg';
+    const blob = new Blob([bytes], { type: safeMime });
+    if (typeof createImageBitmap !== 'function') {
+      return await new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(blob);
+      });
+    }
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) { bitmap.close(); return ''; }
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL('image/jpeg', 0.84);
+  } catch (error) {
+    console.warn('Audio image conversion failed:', error);
+    return '';
+  }
+}
+
+async function jimzzInspectAudioWithMediabunny(file) {
+  const mod = await jimzzGetMediabunny();
+  const Input = mod.Input;
+  const BlobSource = mod.BlobSource;
+  const ALL_FORMATS = mod.ALL_FORMATS;
+  if (!Input || !BlobSource || !ALL_FORMATS) throw new Error('API Mediabunny tidak lengkap');
+
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const result = { title: '', artist: '', album: '', lyrics: '', coverArt: '' };
+  try {
+    let tags = {};
+    try { tags = await input.getMetadataTags() || {}; }
+    catch (error) { console.warn('Mediabunny metadata tags:', error); }
+
+    const raw = tags.raw || {};
+    const rawValue = (...keys) => {
+      for (const key of keys) {
+        const value = raw[key];
+        const text = jimzzMetadataText(value);
+        if (text) return text;
+      }
+      return '';
+    };
+
+    result.title = jimzzMetadataText(tags.title) || rawValue('©nam', 'TIT2', 'INAM', 'TITLE');
+    result.artist = jimzzMetadataText(tags.artist) || rawValue('©ART', 'TPE1', 'IART', 'ARTIST');
+    result.album = jimzzMetadataText(tags.album) || rawValue('©alb', 'TALB', 'IPRD', 'ALBUM');
+    result.lyrics = jimzzMetadataText(tags.lyrics) || rawValue('©lyr', 'USLT', 'SYLT', 'LYRICS', 'UNSYNCEDLYRICS');
+
+    const images = Array.isArray(tags.images) ? tags.images : [];
+    const cover = images.find(image => image && image.kind === 'coverFront') || images[0];
+    if (cover?.data) result.coverArt = await jimzzImageBytesToCover(cover.data, cover.mimeType);
+
+    /*
+     * Some M4A files store artwork as a dedicated MJPEG video track instead
+     * of a standard MP4 cover metadata atom. Read its first encoded packet.
+     */
+    if (!result.coverArt && typeof mod.EncodedPacketSink === 'function') {
+      let videoTracks = [];
+      try { videoTracks = await input.getVideoTracks(); } catch {}
+      for (const track of videoTracks) {
+        try {
+          const codec = String(await track.getCodec() || '').toLowerCase();
+          const internalCodec = String(await track.getInternalCodecId() || '').toLowerCase();
+          const disposition = await track.getDisposition().catch(() => ({}));
+          const looksLikeArtwork = /mjpeg|jpeg|mjpg/.test(codec + ' ' + internalCodec) ||
+            disposition?.attachedPic === true || disposition?.attachedPicture === true;
+          if (!looksLikeArtwork) continue;
+          const sink = new mod.EncodedPacketSink(track);
+          const packet = await sink.getFirstPacket();
+          if (!packet?.data?.byteLength) continue;
+          result.coverArt = await jimzzImageBytesToCover(packet.data, 'image/jpeg');
+          if (result.coverArt) break;
+        } catch (error) {
+          console.warn('M4A attached-picture track:', error);
+        }
+      }
+    }
+    return result;
+  } finally {
+    try { input.dispose(); } catch {}
+  }
+}
+
+async function jimzzInspectAudioWithLegacyParser(file) {
+  const result = { title: '', artist: '', album: '', lyrics: '', coverArt: '' };
+  try {
+    if (!jimzzMetadataParserPromise) {
+      jimzzMetadataParserPromise = import('https://esm.sh/music-metadata-browser@2.5.6?bundle');
+    }
+    const mod = await jimzzMetadataParserPromise;
+    const parseBlob = mod.parseBlob || mod.default?.parseBlob || mod.default?.default?.parseBlob;
+    if (typeof parseBlob !== 'function') throw new Error('Parser cadangan tidak tersedia');
+    const metadata = await parseBlob(file, { skipCovers: false });
+    const common = metadata?.common || {};
+    result.title = jimzzMetadataText(common.title);
+    result.artist = jimzzMetadataText(common.artist) ||
+      jimzzMetadataText(Array.isArray(common.artists) ? common.artists.join(', ') : '');
+    result.album = jimzzMetadataText(common.album);
+    const lyricItems = Array.isArray(common.lyrics) ? common.lyrics : [];
+    result.lyrics = lyricItems.map(item => jimzzMetadataText(typeof item === 'string' ? item : item?.text || item?.lyrics)).filter(Boolean).join('\n') ||
+      jimzzMetadataText(common.lyrics);
+    const picture = (common.picture || []).find(item => /front/i.test(item?.type || '')) || (common.picture || [])[0];
+    if (picture?.data) result.coverArt = await jimzzImageBytesToCover(picture.data, picture.format);
+  } catch (error) {
+    console.warn('Legacy audio parser fallback:', error);
+  }
+  if (!result.title && !result.artist && !result.album && !result.lyrics && /\.mp3$/i.test(file.name || '')) {
+    try {
+      const oldTags = await jimzzReadMp3Tags(file);
+      result.title = jimzzMetadataText(oldTags.title);
+      result.artist = jimzzMetadataText(oldTags.artist);
+      result.album = jimzzMetadataText(oldTags.album);
+      result.lyrics = jimzzMetadataText(oldTags.lyrics);
+    } catch (error) { console.warn('MP3 ID3 fallback:', error); }
+  }
+  return result;
+}
+
+async function jimzzInspectAudioFile(file) {
+  if (!file || typeof file !== 'object') return { title: '', artist: '', album: '', lyrics: '', coverArt: '' };
+  if (jimzzAudioInspectionCache.has(file)) return jimzzAudioInspectionCache.get(file);
+  const task = (async () => {
+    let result = { title: '', artist: '', album: '', lyrics: '', coverArt: '' };
+    try { result = await jimzzInspectAudioWithMediabunny(file); }
+    catch (error) { console.warn('Mediabunny audio inspection failed:', error); }
+    if (!result.title && !result.artist && !result.album && !result.lyrics && !result.coverArt) {
+      const fallback = await jimzzInspectAudioWithLegacyParser(file);
+      result = {
+        title: result.title || fallback.title,
+        artist: result.artist || fallback.artist,
+        album: result.album || fallback.album,
+        lyrics: result.lyrics || fallback.lyrics,
+        coverArt: result.coverArt || fallback.coverArt
+      };
+    }
+    return result;
+  })();
+  jimzzAudioInspectionCache.set(file, task);
+  return task;
+}
+
+jimzzReadAudioTags = async function(file) {
+  const result = await jimzzInspectAudioFile(file);
+  return { title: result.title, artist: result.artist, album: result.album, lyrics: result.lyrics };
+};
+
+jimzzExtractAudioArtwork = async function(file) {
+  const result = await jimzzInspectAudioFile(file);
+  return result.coverArt || '';
+};
+
+/* Replace the upload handler so parsing starts immediately and runs alongside hashing. */
+uploadPersonalSong = async function(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  if (!getLoggedAccount()) {
+    showToast('Login diperlukan untuk menambah lagu.', 'warning');
+    input.value = '';
+    return;
+  }
+  const audioExt = /\.(mp3|m4a|mp4|aac|wav|flac|ogg|oga|opus|webm|aiff|aif|wma|ape|wv)$/i.test(file.name || '');
+  if (!String(file.type || '').startsWith('audio/') && !audioExt) {
+    showToast('Pilih file audio yang valid.', 'error');
+    input.value = '';
+    return;
+  }
+
+  const raw = String(file.name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  pendingPersonalAudio = { file, input, hash: '', coverArt: '' };
+  jimzzEditingPath = null;
+  const titleField = document.getElementById('musicEditTitle');
+  const artistField = document.getElementById('musicEditArtist');
+  const albumField = document.getElementById('musicEditAlbum');
+  const lyricsField = document.getElementById('musicEditLyrics');
+  const status = document.getElementById('jimzzMp3DetectStatus');
+  const saveButton = document.querySelector('.music-edit-save');
+
+  if (titleField) titleField.value = raw || 'Lagu baru';
+  if (artistField) artistField.value = '';
+  if (albumField) albumField.value = '';
+  if (lyricsField) lyricsField.value = '';
+  if (status) status.textContent = 'Membaca tag audio dan gambar sampul…';
+  if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Memeriksa file…'; }
+  const heading = document.querySelector('#musicEditModal h3');
+  if (heading) heading.textContent = '✦ Tambah detail lagu';
+  document.getElementById('musicEditModal')?.classList.add('show');
+
+  const applyMetadata = metadata => {
+    if (pendingPersonalAudio?.file !== file) return;
+    if (metadata.title && titleField) titleField.value = metadata.title;
+    if (metadata.artist && artistField) artistField.value = metadata.artist;
+    if (metadata.album && albumField) albumField.value = metadata.album;
+    if (metadata.lyrics && lyricsField) lyricsField.value = metadata.lyrics;
+    pendingPersonalAudio.coverArt = metadata.coverArt || '';
+    if (status) {
+      const count = [metadata.title, metadata.artist, metadata.album, metadata.lyrics].filter(Boolean).length;
+      status.textContent = count || metadata.coverArt
+        ? 'Metadata terbaca: ' + count + '/4 kolom teks' + (metadata.coverArt ? ' · cover art ditemukan.' : ' · cover art tidak ditemukan.')
+        : 'Tag tidak ditemukan atau formatnya tidak terbaca. Kamu tetap bisa mengisi detail secara manual.';
+    }
+  };
+
+  try {
+    /* Parsing and hashing begin together instead of waiting for duplicate checks. */
+    const metadataTask = jimzzInspectAudioFile(file).then(metadata => {
+      applyMetadata(metadata);
+      return metadata;
+    });
+    const hash = await jimzzMusicHash(file);
+    if (pendingPersonalAudio?.file !== file) return;
+    pendingPersonalAudio.hash = hash;
+
+    await loadCustomMusic();
+    if (pendingPersonalAudio?.file !== file) return;
+    await jimzzLoadMusicMeta();
+    if (pendingPersonalAudio?.file !== file) return;
+
+    let duplicate = Object.entries(jimzzMusicMeta || {}).find(([, meta]) => meta && meta.hash === hash);
+    if (!duplicate) {
+      const candidates = customMusicSongs
+        .filter(song => song.path && Number(song.size) === file.size && !jimzzMusicMeta[song.path]?.hash)
+        .slice(0, 12);
+      for (const song of candidates) {
+        if (pendingPersonalAudio?.file !== file) return;
+        try {
+          const response = await fetch(song.src, { mode: 'cors', cache: 'no-store' });
+          if (!response.ok) continue;
+          const existingFile = await response.blob();
+          if (existingFile.size !== file.size) continue;
+          const existingHash = await jimzzMusicHash(existingFile);
+          const oldMeta = jimzzMusicMeta[song.path] || {};
+          jimzzMusicMeta = { ...jimzzMusicMeta, [song.path]: { ...oldMeta, hash: existingHash } };
+          if (existingHash === hash) {
+            duplicate = [song.path, jimzzMusicMeta[song.path]];
+            break;
+          }
+        } catch (error) {
+          console.warn('Legacy duplicate check:', error);
+        }
+      }
+      if (candidates.length) {
+        try { await accountApi('music-meta', { mode: 'set', records: jimzzMusicMeta }); }
+        catch (error) { console.warn('Legacy hash save:', error); }
+      }
+    }
+
+    if (duplicate) {
+      const existingSong = customMusicSongs.find(song => song.path === duplicate[0]);
+      const knownTitle = duplicate[1]?.title || existingSong?.judul || file.name.replace(/\.[^.]+$/, '');
+      showToast('Lagu ini sudah ditambahkan di akunmu: ' + knownTitle, 'warning');
+      closeMusicEditor();
+      input.value = '';
+      return;
+    }
+
+    const metadata = await metadataTask;
+    if (pendingPersonalAudio?.file !== file) return;
+    applyMetadata(metadata);
+    if (status && !metadata.title && !metadata.artist && !metadata.album && !metadata.lyrics && !metadata.coverArt) {
+      status.textContent = 'Tidak ada tag yang bisa dibaca. Judul sementara diambil dari nama file; detail tetap bisa kamu isi manual.';
+    }
+    if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Simpan lagu'; }
+    if (metadata.coverArt) showToast('Cover art tertanam berhasil dibaca.', 'success');
+    else if (metadata.title || metadata.artist || metadata.album || metadata.lyrics) showToast('Metadata audio berhasil dibaca.', 'success');
+  } catch (error) {
+    console.error('Audio import failed:', error);
+    if (pendingPersonalAudio?.file !== file) return;
+    if (status) status.textContent = 'Pemeriksaan file gagal: ' + (error?.message || 'kesalahan tidak diketahui') + '. Coba pilih file lagi atau isi detail secara manual.';
+    if (saveButton) {
+      saveButton.disabled = !pendingPersonalAudio?.hash;
+      saveButton.textContent = pendingPersonalAudio?.hash ? 'Simpan lagu' : 'Menunggu pemeriksaan file…';
+    }
+    showToast('Pemeriksaan audio gagal. File asli tidak diubah.', 'warning');
+  }
+};
+</script>
+
 </body>
 </html>
