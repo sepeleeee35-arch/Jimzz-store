@@ -4818,6 +4818,29 @@ loadCustomMusic=async function(){const songs=await jimzzOriginalLoadCustomMusic(
 function startCustomSleepTimer(){const field=document.getElementById('jimzzSleepCustomMinutes'),minutes=Number(field&&field.value);if(!Number.isSafeInteger(minutes)||minutes<1||minutes>10080){showToast('Masukkan durasi 1–10080 menit (maksimal 7 hari).','warning');return;}startSleepTimer(minutes);if(field)field.value='';}
 function openPersonalSongEditor(path){const song=customMusicSongs.find(x=>x.path===path);if(!song)return;jimzzEditingPath=path;pendingPersonalAudio=null;const meta=jimzzMusicMeta[path]||{},title=document.getElementById('musicEditTitle'),artist=document.getElementById('musicEditArtist'),album=document.getElementById('musicEditAlbum'),lyrics=document.getElementById('musicEditLyrics'),status=document.getElementById('jimzzMp3DetectStatus');if(title)title.value=song.judul||'';if(artist)artist.value=song.artis||'';if(album)album.value=meta.album||'';if(lyrics)lyrics.value=song.lyrics||'';if(status)status.textContent='Data lagu tersimpan ditampilkan. Metadata MP3 dibaca saat file pertama kali dipilih.';const head=document.querySelector('#musicEditModal h3'),btn=document.querySelector('.music-edit-save');if(head)head.textContent='✦ Edit detail & lirik lagu';if(btn)btn.textContent='Simpan perubahan';document.getElementById('musicEditModal').classList.add('show');}
 function closeMusicEditor(){document.getElementById('musicEditModal').classList.remove('show');if(pendingPersonalAudio&&pendingPersonalAudio.input)pendingPersonalAudio.input.value='';pendingPersonalAudio=null;jimzzEditingPath=null;}
+async function jimzzReadAudioTags(file){
+ const clean=value=>typeof value==='string'?value.trim():'';
+ const out={title:'',artist:'',album:'',lyrics:''};
+ try{
+  if(!jimzzArtworkParserPromise)jimzzArtworkParserPromise=import('https://esm.sh/music-metadata-browser@2.5.6?bundle');
+  const mod=await jimzzArtworkParserPromise;
+  const parseBlob=mod.parseBlob||mod.default?.parseBlob||mod.default?.default?.parseBlob;
+  if(typeof parseBlob==='function'){
+   const metadata=await parseBlob(file,{native:true,skipCovers:false});
+   const common=metadata?.common||{};
+   out.title=clean(common.title);
+   out.artist=clean(common.artist)||clean(Array.isArray(common.artists)?common.artists.join(', '):'');
+   out.album=clean(common.album);
+   const lyric=Array.isArray(common.lyrics)?common.lyrics.map(item=>typeof item==='string'?item:(item?.text||item?.lyrics||'')).filter(Boolean).join('\\n'):clean(common.lyrics);
+   out.lyrics=clean(lyric);
+   if(out.title||out.artist||out.album||out.lyrics)return out;
+  }
+ }catch(error){console.warn('Universal audio metadata parser failed:',error);}
+ if(/\.mp3$/i.test(file.name||'')){
+  try{return {...out,...await jimzzReadMp3Tags(file)};}catch(error){console.warn('ID3 fallback failed:',error);}
+ }
+ return out;
+}
 async function uploadPersonalSong(input){
  const file=input&&input.files&&input.files[0];if(!file)return;
  if(!getLoggedAccount()){showToast('Login diperlukan untuk menambah lagu.','warning');input.value='';return;}
@@ -4851,7 +4874,7 @@ async function uploadPersonalSong(input){
   document.getElementById('musicEditTitle').value=raw||'Lagu baru';document.getElementById('musicEditArtist').value='';document.getElementById('musicEditAlbum').value='';document.getElementById('musicEditLyrics').value='';
   if(status)status.textContent='Memeriksa metadata dan cover art audio…';
   const head=document.querySelector('#musicEditModal h3'),btn=document.querySelector('.music-edit-save');if(head)head.textContent='✦ Tambah detail lagu';if(btn)btn.textContent='Simpan lagu';document.getElementById('musicEditModal').classList.add('show');
-  const tags=/\.mp3$/i.test(file.name)?await jimzzReadMp3Tags(file):{};
+  const tags=await jimzzReadAudioTags(file);
   if(tags.title)document.getElementById('musicEditTitle').value=tags.title;if(tags.artist)document.getElementById('musicEditArtist').value=tags.artist;if(tags.album)document.getElementById('musicEditAlbum').value=tags.album;if(tags.lyrics)document.getElementById('musicEditLyrics').value=tags.lyrics;
   const coverArt=await jimzzExtractAudioArtwork(file);if(pendingPersonalAudio?.file===file)pendingPersonalAudio.coverArt=coverArt||'';
   if(status){const found=[tags.title,tags.artist,tags.album,tags.lyrics].filter(Boolean).length;status.textContent=coverArt?'Cover art tertanam berhasil ditemukan dan akan disimpan bersama lagu.':found?'Metadata audio terbaca, tetapi cover art tertanam tidak ditemukan.':'Cover art tidak ditemukan di metadata file. Kamu tetap bisa menambahkan lagu.';}
