@@ -1616,7 +1616,7 @@ body::before,body::after{background:none!important;animation:none!important;filt
     <button type="button" onclick="toggleNowPlayingMoreMenu()" aria-label="Lainnya" title="Lainnya">⋮</button>
    </div>
   </div>
-  <div class="jimzz-now-art-wrap"><img id="jimzzNowPlayingArtwork" class="jimzz-now-art" alt="Cover art lagu" src="" /><canvas id="jimzzNowPlayingVisualizer" class="jimzz-now-art-visualizer" width="460" height="460" aria-label="Visualizer audio"></canvas></div>
+  <div class="jimzz-now-art-wrap"><img id="jimzzNowPlayingArtwork" class="jimzz-now-art" alt="Cover art lagu" src="" /></div>
   <div class="jimzz-now-meta"><div><strong id="jimzzNowPlayingTitle">Belum ada lagu</strong><span id="jimzzNowPlayingArtist">Pilih lagu dari koleksi</span><small id="jimzzNowPlayingAlbum"></small></div></div>
   <input id="jimzzNowPlayingSeek" class="jimzz-now-seek" type="range" min="0" max="0" step="0.1" value="0" oninput="seekMusicTo(this.value)" aria-label="Posisi lagu">
   <div class="jimzz-now-times"><span id="jimzzNowPlayingCurrent">0:00</span><span id="jimzzNowPlayingDuration">0:00</span></div>
@@ -4984,9 +4984,7 @@ async function jimzzSetNowPlayingArtwork(song){
  if(!song)return;
  const img=document.getElementById('jimzzNowPlayingArtwork'),thumb=document.querySelector('.jimzz-music-now-cover');
  const art=jimzzSafeCoverArt(song.coverArt)||'';
- const visualizer=document.getElementById('jimzzNowPlayingVisualizer');
  if(img){img.src=art||'';img.style.display=art?'block':'none';img.style.visibility=art?'visible':'hidden';}
- if(visualizer){visualizer.classList.toggle('is-active',!art);if(!art&&audio&&!audio.paused)setupMusicVisualizer();}
  if(thumb){thumb.style.backgroundImage=art?'url("'+art+'")':'';thumb.textContent=art?'':'♫';}
  const color=await jimzzArtworkColor(art);const overlay=document.getElementById('jimzzNowPlayingOverlay');if(overlay)overlay.style.setProperty('--np-bg',color);
 }
@@ -5199,43 +5197,6 @@ jimzzEnsureExistingSongCover=async function(song){
 </script><script id="jimzz-cover-notification-throttle">
 /* Suppress repeated per-track cover scan notifications; report failures only in console. */
 const jimzzCoverFailureToastDisabled=true;
-</script><script id="jimzz-missing-art-visualizer">
-/* Restore the isolated mirror analyser and render it only when artwork is absent. */
-setupMusicVisualizer=function(){
- if(!audio||audio.paused)return;
- const Canvas=document.getElementById('jimzzNowPlayingVisualizer');
- if(!Canvas||!Canvas.classList.contains('is-active'))return;
- try{
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  if(!musicAudioContext)musicAudioContext=new AC();
-  if(!musicMirrorAudio){
-   musicMirrorAudio=new Audio();musicMirrorAudio.crossOrigin='anonymous';musicMirrorAudio.preload='auto';
-   musicMirrorSource=musicAudioContext.createMediaElementSource(musicMirrorAudio);
-   musicAnalyser=musicAudioContext.createAnalyser();musicAnalyser.fftSize=256;musicAnalyser.smoothingTimeConstant=.78;
-   musicVisualizerData=new Uint8Array(musicAnalyser.frequencyBinCount);
-   musicSilentGain=musicAudioContext.createGain();musicSilentGain.gain.value=0;
-   musicMirrorSource.connect(musicAnalyser);musicAnalyser.connect(musicSilentGain);musicSilentGain.connect(musicAudioContext.destination);
-   musicMirrorAudio.addEventListener('loadedmetadata',()=>{if(audio&&!audio.paused){try{musicMirrorAudio.currentTime=Math.min(audio.currentTime||0,musicMirrorAudio.duration||audio.currentTime||0);}catch{}musicMirrorAudio.play().catch(()=>{});}});
-   musicMirrorAudio.addEventListener('error',()=>{musicVisualizerHasSignal=false;});
-  }
-  const source=audio.currentSrc||audio.src;
-  if(source&&musicMirrorAudio.src!==source){musicMirrorAudio.pause();musicMirrorAudio.src=source;musicMirrorAudio.load();}
-  else if(musicMirrorAudio.readyState>=1){try{musicMirrorAudio.currentTime=audio.currentTime||0;}catch{}if(musicMirrorAudio.paused)musicMirrorAudio.play().catch(()=>{});}
-  if(musicAudioContext.state==='suspended')musicAudioContext.resume().catch(()=>{});
-  drawMusicVisualizer();
- }catch(error){console.warn('Fallback visualizer unavailable:',error);}
-};
-stopMusicVisualizer=function(){
- if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);musicVisualizerFrame=0;
- if(musicMirrorAudio)musicMirrorAudio.pause();
- ['musicCover','jimzzMusicNowCover','jimzzNowPlayingVisualizer'].forEach(id=>{const canvas=document.getElementById(id);if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}});
-};
-const jimzzVisualizerBaseSetArtwork=jimzzSetNowPlayingArtwork;
-jimzzSetNowPlayingArtwork=async function(song){
- await jimzzVisualizerBaseSetArtwork(song);
- const art=jimzzSafeCoverArt(song?.coverArt)||'',canvas=document.getElementById('jimzzNowPlayingVisualizer');
- if(canvas){canvas.classList.toggle('is-active',!art);if(!art&&audio&&!audio.paused)setupMusicVisualizer();}
-};
 </script>
 
 <script id="jimzz-mediabunny-audio-reader">
