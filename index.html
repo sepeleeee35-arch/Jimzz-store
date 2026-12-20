@@ -5523,3 +5523,47 @@ uploadPersonalSong = async function(input) {
 
 </body>
 </html>
+
+<script id="jimzz-auto-existing-artwork-scan">
+/* Automatically inspect existing uploaded tracks after the account music library loads. */
+let jimzzAutoArtworkScanRunning = false;
+let jimzzAutoArtworkScanOwner = '';
+
+async function jimzzRunExistingArtworkScan(owner) {
+  if (!owner || String(getLoggedAccount()?.id || '') !== owner) return;
+  if (jimzzAutoArtworkScanRunning) return;
+  jimzzAutoArtworkScanRunning = true;
+  jimzzAutoArtworkScanOwner = owner;
+  try {
+    let index = 0;
+    while (
+      String(getLoggedAccount()?.id || '') === owner &&
+      jimzzAutoArtworkScanOwner === owner &&
+      index < customMusicSongs.length
+    ) {
+      const song = customMusicSongs[index++];
+      if (!song || song.coverArt || !song.custom || !song.src) continue;
+      const key = musicSongKey(song);
+      if (!key || jimzzArtworkScanned.has(key)) continue;
+      try {
+        await jimzzEnsureExistingSongCover(song);
+      } catch (error) {
+        console.warn('Automatic artwork scan skipped one track:', error);
+      }
+    }
+  } finally {
+    jimzzAutoArtworkScanRunning = false;
+    jimzzAutoArtworkScanOwner = '';
+  }
+}
+
+const jimzzLoadMusicWithArtworkAutoScan = loadCustomMusic;
+loadCustomMusic = async function(...args) {
+  const songs = await jimzzLoadMusicWithArtworkAutoScan.apply(this, args);
+  const owner = String(getLoggedAccount()?.id || '');
+  if (owner && songs && songs.length) {
+    setTimeout(() => jimzzRunExistingArtworkScan(owner), 250);
+  }
+  return songs;
+};
+</script>
