@@ -5199,5 +5199,43 @@ jimzzEnsureExistingSongCover=async function(song){
 </script><script id="jimzz-cover-notification-throttle">
 /* Suppress repeated per-track cover scan notifications; report failures only in console. */
 const jimzzCoverFailureToastDisabled=true;
-</script></body>
+</script><script id="jimzz-missing-art-visualizer">
+/* Restore the isolated mirror analyser and render it only when artwork is absent. */
+setupMusicVisualizer=function(){
+ if(!audio||audio.paused)return;
+ const Canvas=document.getElementById('jimzzNowPlayingVisualizer');
+ if(!Canvas||!Canvas.classList.contains('is-active'))return;
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  if(!musicAudioContext)musicAudioContext=new AC();
+  if(!musicMirrorAudio){
+   musicMirrorAudio=new Audio();musicMirrorAudio.crossOrigin='anonymous';musicMirrorAudio.preload='auto';
+   musicMirrorSource=musicAudioContext.createMediaElementSource(musicMirrorAudio);
+   musicAnalyser=musicAudioContext.createAnalyser();musicAnalyser.fftSize=256;musicAnalyser.smoothingTimeConstant=.78;
+   musicVisualizerData=new Uint8Array(musicAnalyser.frequencyBinCount);
+   musicSilentGain=musicAudioContext.createGain();musicSilentGain.gain.value=0;
+   musicMirrorSource.connect(musicAnalyser);musicAnalyser.connect(musicSilentGain);musicSilentGain.connect(musicAudioContext.destination);
+   musicMirrorAudio.addEventListener('loadedmetadata',()=>{if(audio&&!audio.paused){try{musicMirrorAudio.currentTime=Math.min(audio.currentTime||0,musicMirrorAudio.duration||audio.currentTime||0);}catch{}musicMirrorAudio.play().catch(()=>{});}});
+   musicMirrorAudio.addEventListener('error',()=>{musicVisualizerHasSignal=false;});
+  }
+  const source=audio.currentSrc||audio.src;
+  if(source&&musicMirrorAudio.src!==source){musicMirrorAudio.pause();musicMirrorAudio.src=source;musicMirrorAudio.load();}
+  else if(musicMirrorAudio.readyState>=1){try{musicMirrorAudio.currentTime=audio.currentTime||0;}catch{}if(musicMirrorAudio.paused)musicMirrorAudio.play().catch(()=>{});}
+  if(musicAudioContext.state==='suspended')musicAudioContext.resume().catch(()=>{});
+  drawMusicVisualizer();
+ }catch(error){console.warn('Fallback visualizer unavailable:',error);}
+};
+stopMusicVisualizer=function(){
+ if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);musicVisualizerFrame=0;
+ if(musicMirrorAudio)musicMirrorAudio.pause();
+ ['musicCover','jimzzMusicNowCover','jimzzNowPlayingVisualizer'].forEach(id=>{const canvas=document.getElementById(id);if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}});
+};
+const jimzzVisualizerBaseSetArtwork=jimzzSetNowPlayingArtwork;
+jimzzSetNowPlayingArtwork=async function(song){
+ await jimzzVisualizerBaseSetArtwork(song);
+ const art=jimzzSafeCoverArt(song?.coverArt)||'',canvas=document.getElementById('jimzzNowPlayingVisualizer');
+ if(canvas){canvas.classList.toggle('is-active',!art);if(!art&&audio&&!audio.paused)setupMusicVisualizer();}
+};
+</script>
+</body>
 </html>
