@@ -5540,7 +5540,7 @@ function jimzzSetMediaNotificationTitle(song = getCurrentMusicSong()) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: String(track?.judul || 'Jimzz Store').trim(),
         artist: String(track?.artis || '').trim(),
-        album: String(track?.album || '').trim(),
+        album: [String(track?.album || '').trim(), 'Jimzz Store'].filter(Boolean).join(' · '),
         artwork: artworkEntries
       });
     }
