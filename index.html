@@ -4954,6 +4954,20 @@ async function jimzzEnsureExistingSongCover(song){
  finally{jimzzArtworkPending.delete(key);}})();
  jimzzArtworkPending.set(key,task);return task;
 }
+const jimzzOriginalRenderFullMusicListForArtwork=renderFullMusicList;
+renderFullMusicList=function(){
+ jimzzOriginalRenderFullMusicListForArtwork();
+ const host=document.getElementById('jimzzFullMusicList');if(!host)return;
+ const songs=allMusicSongs();
+ host.querySelectorAll('.jimzz-full-track').forEach(item=>{
+  const match=item.getAttribute('onclick')?.match(/playSong\((\d+)\)/);
+  const index=match?Number(match[1]):-1;
+  const song=songs[index],thumb=item.querySelector('.jimzz-full-track-cover'),cover=jimzzSafeCoverArt(song?.coverArt);
+  if(!thumb)return;
+  if(cover){thumb.textContent='';thumb.style.backgroundImage='url("'+cover+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';thumb.style.backgroundRepeat='no-repeat';}
+  else{thumb.style.backgroundImage='';thumb.textContent='♪';}
+ });
+};
 const jimzzOriginalPlaySongForArtwork=playSong;
 playSong=function(index){jimzzOriginalPlaySongForArtwork(index);const song=allMusicSongs()[index];if(song&&!song.coverArt)jimzzEnsureExistingSongCover(song);};
 </script>
