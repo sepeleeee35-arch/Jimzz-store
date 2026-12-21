@@ -5529,13 +5529,19 @@ uploadPersonalSong = async function(input) {
 <script id="jimzz-offline-music-and-media-title">
 /* Android media notification title + persistent offline copies of personal tracks. */
 document.title = 'Jimzz Store';
-function jimzzSetMediaNotificationTitle() {
+function jimzzSetMediaNotificationTitle(song = getCurrentMusicSong()) {
   try {
     if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
+      const track = song || getCurrentMusicSong();
+      const artwork = String(track?.coverArt || track?.cover || '').trim();
+      const artworkEntries = /^(data:image\\/|https:\\/\\/)/i.test(artwork)
+        ? [{ src: artwork, sizes: '512x512', type: artwork.startsWith('data:image/png') ? 'image/png' : artwork.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg' }]
+        : [];
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: 'Jimzz Store',
-        artist: '',
-        album: ''
+        title: String(track?.judul || 'Jimzz Store').trim(),
+        artist: String(track?.artis || '').trim(),
+        album: String(track?.album || '').trim(),
+        artwork: artworkEntries
       });
     }
   } catch (error) {
@@ -6198,7 +6204,11 @@ savePersonalSongDetails=async function(){
    const path=jimzzEditingPath,old=jimzzMusicMeta[path]||{},song=customMusicSongs.find(x=>x.path===path);
    const coverArt=jimzzManualCoverDraft===null?(old.coverArt||song?.coverArt||''):jimzzManualCoverDraft;
    const records={...jimzzMusicMeta,[path]:{...old,title,artist,album,lyrics,coverArt}};
-   await accountApi('music-meta',{mode:'set',records});jimzzMusicMeta=records;
+   await accountApi('music-meta',{mode:'set',records});
+   const readBack=await accountApi('music-meta');
+   const persisted=readBack.records&&readBack.records[path];
+   if(!persisted||persisted.title!==title||persisted.artist!==artist||persisted.album!==album||persisted.lyrics!==lyrics||persisted.coverArt!==coverArt)throw new Error('Server belum mengonfirmasi semua perubahan. Coba simpan lagi; perubahan belum dinyatakan tersimpan.');
+   jimzzMusicMeta=readBack.records;
    if(song){song.judul=title;song.artis=artist;song.lyrics=lyrics;song.album=album;song.coverArt=coverArt;}
    closeMusicEditor();renderPlaylist();renderFullMusicList();updateFullMusicNowPlaying();updateUI();
    showToast('Detail dan foto cover lagu berhasil disimpan.','success');return;
