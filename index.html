@@ -5703,8 +5703,20 @@ async function jimzzSaveAllPersonalSongsOffline() {
   if (!owner) { showToast('Login terlebih dahulu untuk menyimpan lagu offline.', 'warning'); return; }
   if (jimzzOfflineBatchRunning) { showToast('Penyimpanan offline sedang berjalan.', 'info'); return; }
   if (!navigator.onLine) { showToast('Hubungkan internet untuk menyimpan lagu offline terlebih dahulu.', 'warning'); return; }
+  const triggerButton = document.querySelector('[data-jimzz-offline-all]');
+  const originalButtonText = triggerButton?.textContent || '↓ Simpan lagu offline';
+  const statusNode = document.getElementById('jimzzMusicStatus');
+  if (triggerButton) {
+    triggerButton.disabled = true;
+    triggerButton.textContent = 'Memuat daftar lagu…';
+  }
+  if (statusNode) statusNode.textContent = 'Sedang memuat daftar lagu untuk disimpan offline…';
+  showToast('Sedang memuat daftar lagu…', 'info');
   try {
-    await loadCustomMusic();
+    await Promise.race([
+      loadCustomMusic(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Server terlalu lama merespons. Coba muat ulang halaman lalu ulangi.')), 15000))
+    ]);
     if (musicAccountKey() !== owner) return;
     const songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
     if (!songs.length) { showToast('Belum ada lagu pribadi yang bisa disimpan offline.', 'info'); return; }
@@ -5825,7 +5837,13 @@ async function jimzzSaveAllPersonalSongsOffline() {
     jimzzUpdateOfflinePickerSelection();
   } catch (error) {
     console.error('Offline picker:', error);
+    if (statusNode) statusNode.textContent = 'Gagal memuat daftar lagu offline: ' + (error?.message || 'coba lagi.');
     showToast('Daftar lagu offline gagal dimuat: ' + (error?.message || 'coba lagi.'), 'error');
+  } finally {
+    if (triggerButton) {
+      triggerButton.disabled = false;
+      triggerButton.textContent = originalButtonText;
+    }
   }
 }
 async function jimzzDownloadSelectedOfflineSongs() {
