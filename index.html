@@ -5534,7 +5534,7 @@ function jimzzSetMediaNotificationTitle(song = getCurrentMusicSong()) {
     if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
       const track = song || getCurrentMusicSong();
       const artwork = String(track?.coverArt || track?.cover || '').trim();
-      const artworkEntries = /^(data:image\\/|https:\\/\\/)/i.test(artwork)
+      const artworkEntries = /^(data:image\/|https:\/\/)/i.test(artwork)
         ? [{ src: artwork, sizes: '512x512', type: artwork.startsWith('data:image/png') ? 'image/png' : artwork.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg' }]
         : [];
       navigator.mediaSession.metadata = new MediaMetadata({
