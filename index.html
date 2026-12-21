@@ -5632,7 +5632,7 @@ playSong = async function(index) {
   }
   const result = jimzzOriginalPlaySongOffline(index);
   jimzzSetMediaNotificationTitle();
-  jimzzWarmPersonalAudioCache(song, owner);
+  /* Never start a second background download while the song is streaming. */
   return result;
 };
 const jimzzOriginalUploadPersonalSongOffline = uploadPersonalSong;
