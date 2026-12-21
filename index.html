@@ -5116,63 +5116,21 @@ closeNowPlaying=function(){
 jimzzArtworkScanned.clear();
 jimzzArtworkPending.clear();
 jimzzExtractAudioArtwork=async function(file){
- const toCover=async(input,mime='image/jpeg')=>{
-  const bytes=input instanceof Uint8Array?input:new Uint8Array(input||[]);
-  if(!bytes.length||bytes.byteLength>8*1024*1024)return '';
-  const blob=new Blob([bytes],{type:/^image\\/(jpeg|png|webp|gif)$/i.test(mime)?mime:'image/jpeg'});
-  const bitmap=await createImageBitmap(blob),scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return '';}
-  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-  return canvas.toDataURL('image/jpeg',.84);
- };
  try{
-  if(!jimzzArtworkParserPromise)jimzzArtworkParserPromise=import('https://esm.sh/music-metadata-browser@2.5.6?bundle');
+  if(!jimzzArtworkParserPromise)jimzzArtworkParserPromise=import('https://esm.sh/music-metadata-browser@2.5.10?bundle');
   const parser=await jimzzArtworkParserPromise;
-  const parseBlob=parser.parseBlob||parser.default?.parseBlob||parser.default?.default?.parseBlob;
-  const parseBuffer=parser.parseBuffer||parser.default?.parseBuffer;
-  let metadata=null;
-  try{if(typeof parseBlob==='function')metadata=await parseBlob(file,{skipCovers:false});}catch(error){console.warn('Standard cover parser:',error);}
-  if(!metadata&&typeof parseBuffer==='function'){
-   try{const bytes=new Uint8Array(await file.arrayBuffer());metadata=await parseBuffer(bytes,{mimeType:file.type||'',size:bytes.byteLength,path:file.name||''},{skipCovers:false});}catch(error){console.warn('Buffer cover parser:',error);}
-  }
+  const metadata=await parser.parseBlob(file);
   const pictures=metadata?.common?.picture||[];
-  if(pictures.length){
-   const picture=pictures.find(p=>String(p.type||'').toLowerCase().includes('front'))||pictures[0];
-   const cover=await toCover(picture.data,picture.format||'image/jpeg');if(cover)return cover;
-  }
- }catch(error){console.warn('Standard cover extraction failed:',error);}
- try{
-  const lower=String(file.name||'').toLowerCase(),type=String(file.type||'').toLowerCase();
-  if(!/\\.(m4a|mp4|m4b|m4p|3gp|mov)$/i.test(lower)&&!/(mp4|quicktime|3gpp)/i.test(type))return '';
-  const module=await import('https://esm.sh/mp4box@0.5.4?bundle');
-  const MP4Box=module.default||module;
-  if(typeof MP4Box.createFile!=='function')throw new Error('MP4Box parser unavailable');
-  const buffer=await file.arrayBuffer();buffer.fileStart=0;
-  const mp4=MP4Box.createFile();
-  let resolveCover,rejectCover,settled=false;
-  const coverPromise=new Promise((resolve,reject)=>{resolveCover=resolve;rejectCover=reject;});
-  mp4.onError=error=>{if(!settled){settled=true;rejectCover(new Error(String(error||'MP4 parsing failed')));}};
-  mp4.onReady=info=>{
-   const tracks=Array.isArray(info.tracks)?info.tracks:[];
-   const pictureTrack=tracks.find(track=>track.type==='video'&&/^(jpeg|mjpg|mjpeg)$/i.test(String(track.codec||'')))||
-    tracks.find(track=>track.type==='video'&&/jpeg|mjpg|mjpeg/i.test(String(track.codec||'')));
-   if(!pictureTrack){if(!settled){settled=true;resolveCover('');}return;}
-   mp4.onSamples=(trackId,user,samples)=>{
-    if(settled||trackId!==pictureTrack.id||!samples?.length)return;
-    settled=true;
-    const sample=samples.find(item=>item.data?.byteLength)||samples[0];
-    const data=sample?.data;
-    if(!data?.byteLength){resolveCover('');return;}
-    toCover(new Uint8Array(data),'image/jpeg').then(resolveCover).catch(rejectCover);
-   };
-   mp4.setExtractionOptions(pictureTrack.id,'jimzz-cover',{nbSamples:1});
-   mp4.start();
-  };
-  mp4.appendBuffer(buffer);
-  mp4.flush();
-  return await Promise.race([coverPromise,new Promise(resolve=>setTimeout(()=>{if(!settled){settled=true;resolve('');}},5000))]);
- }catch(error){console.warn('Attached-picture track extraction failed:',error);return '';}
+  if(!pictures.length)return '';
+  const picture=pictures.find(p=>/front/i.test(p.type||''))||pictures[0];
+  if(!picture.data||picture.data.byteLength>8*1024*1024)return '';
+  const mime=/^image\/(jpeg|png|webp|gif)$/i.test(picture.format||'')?picture.format:'image/jpeg';
+  const blob=new Blob([picture.data],{type:mime});
+  const bitmap=await createImageBitmap(blob),scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return '';}ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  return canvas.toDataURL('image/jpeg',.8);
+ }catch(error){console.warn('Embedded artwork read failed:',error);return '';}
 };
 jimzzEnsureExistingSongCover=async function(song){
  if(!song||!song.custom||song.coverArt||!song.src)return;
