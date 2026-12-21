@@ -5657,6 +5657,30 @@ uploadPersonalSong = async function(input) {
   return result;
 };
 </script>
+
+<script id="jimzz-offline-save-after-confirm">
+/* Cache the actual file only after the user confirms and the cloud upload succeeds. */
+const jimzzOriginalSavePersonalSongDetailsOffline = savePersonalSongDetails;
+savePersonalSongDetails = async function() {
+  const pending = pendingPersonalAudio;
+  const file = pending?.file;
+  const owner = musicAccountKey();
+  const title = (document.getElementById('musicEditTitle')?.value || '').trim();
+  const artist = (document.getElementById('musicEditArtist')?.value || '').trim() || 'Artis tidak diketahui';
+  const result = await jimzzOriginalSavePersonalSongDetailsOffline();
+  if (!file || !owner || musicAccountKey() !== owner) return result;
+  const song = customMusicSongs.find(item =>
+    item.custom && Number(item.size) === file.size &&
+    item.judul === title && item.artis === artist
+  );
+  if (song) {
+    const saved = await jimzzCachePersonalAudio(song, file, owner);
+    if (saved) showToast('Salinan lagu tersedia offline di perangkat ini.', 'success');
+    else showToast('Lagu tersimpan online, tetapi salinan offline gagal disimpan.', 'warning');
+  }
+  return result;
+};
+</script>
 </body>
 </html>
 
