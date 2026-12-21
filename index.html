@@ -6229,3 +6229,63 @@ loadCustomMusic=async function(){
  return songs;
 };
 </script>
+
+<script id="jimzz-reread-audio-tags-on-edit">
+let jimzzEditReadToken=0;
+const jimzzOpenEditorBeforeReread=openPersonalSongEditor;
+openPersonalSongEditor=function(path){
+ const token=++jimzzEditReadToken;
+ jimzzOpenEditorBeforeReread(path);
+ const song=customMusicSongs.find(item=>item.path===path);
+ if(!song)return;
+ const status=document.getElementById('jimzzMp3DetectStatus'),
+  save=document.querySelector('.music-edit-save'),
+  title=document.getElementById('musicEditTitle'),
+  artist=document.getElementById('musicEditArtist'),
+  album=document.getElementById('musicEditAlbum'),
+  lyrics=document.getElementById('musicEditLyrics');
+ const saved=jimzzMusicMeta[path]||{};
+ const oldValues={title:title?.value||song.judul||'',artist:artist?.value||song.artis||'',album:album?.value||saved.album||'',lyrics:lyrics?.value||song.lyrics||''};
+ jimzzManualCoverDraft=null;
+ jimzzManualCoverPreview=jimzzSafeCoverArt(saved.coverArt)||jimzzSafeCoverArt(song.coverArt)||'';
+ jimzzRenderManualCoverPreview();
+ if(status)status.textContent='Sedang membaca ulang file audio untuk mengambil metadata dan cover yang tertanam…';
+ if(save){save.disabled=true;save.textContent='Membaca file…';}
+ (async()=>{
+  try{
+   if(!song.src)throw new Error('Alamat file audio tidak tersedia.');
+   const response=await fetch(song.src,{mode:'cors',cache:'no-store'});
+   if(!response.ok)throw new Error('File audio gagal dibaca (HTTP '+response.status+').');
+   const blob=await response.blob();
+   if(blob.size>150*1024*1024)throw new Error('File lebih dari 150 MB, pembacaan otomatis dibatasi.');
+   const filename=String(song.path||song.judul||'audio.mp3').split('/').pop()||'audio.mp3';
+   const file=new File([blob],filename,{type:blob.type||'audio/mpeg',lastModified:Date.now()});
+   const [tagResult,coverResult]=await Promise.allSettled([jimzzReadAudioTags(file),jimzzExtractAudioArtwork(file)]);
+   if(token!==jimzzEditReadToken||jimzzEditingPath!==path)return;
+   const tags=tagResult.status==='fulfilled'?(tagResult.value||{}):{};
+   const cover=coverResult.status==='fulfilled'?jimzzSafeCoverArt(coverResult.value):'';
+   if(title&&tags.title)title.value=tags.title;
+   if(artist&&tags.artist)artist.value=tags.artist;
+   if(album&&tags.album)album.value=tags.album;
+   if(lyrics&&tags.lyrics)lyrics.value=tags.lyrics;
+   if(cover){
+    jimzzManualCoverDraft=cover;
+    jimzzManualCoverPreview=cover;
+    jimzzRenderManualCoverPreview();
+   }
+   const found=[tags.title,tags.artist,tags.album,tags.lyrics,cover].some(Boolean);
+   if(status)status.textContent=found
+    ?'File selesai dibaca. Informasi yang tertanam sudah diisikan; kamu masih bisa mengeditnya sebelum menyimpan.'
+    :'File berhasil dibaca, tetapi tidak ditemukan metadata atau cover tertanam. Data tersimpan tetap dipertahankan.';
+  }catch(error){
+   if(token!==jimzzEditReadToken||jimzzEditingPath!==path)return;
+   console.warn('Read audio metadata on edit:',error);
+   if(status)status.textContent='File tidak bisa dibaca ulang saat ini. Data yang tersimpan tetap tersedia dan bisa diedit.';
+  }finally{
+   if(token===jimzzEditReadToken&&jimzzEditingPath===path&&save){save.disabled=false;save.textContent='Simpan perubahan';}
+  }
+ })();
+};
+const jimzzCloseEditorBeforeRead=closeMusicEditor;
+closeMusicEditor=function(){jimzzEditReadToken++;jimzzCloseEditorBeforeRead();};
+</script>
