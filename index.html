@@ -5681,6 +5681,61 @@ savePersonalSongDetails = async function() {
   return result;
 };
 </script>
+
+<script id="jimzz-download-all-personal-music-offline">
+let jimzzOfflineBatchRunning = false;
+async function jimzzSaveAllPersonalSongsOffline() {
+  const owner = musicAccountKey();
+  if (!owner) { showToast('Login terlebih dahulu untuk menyimpan lagu offline.', 'warning'); return; }
+  if (jimzzOfflineBatchRunning) { showToast('Penyimpanan offline sedang berjalan.', 'info'); return; }
+  if (!navigator.onLine) { showToast('Hubungkan internet untuk mengunduh lagu ke perangkat terlebih dahulu.', 'warning'); return; }
+  await loadCustomMusic();
+  const songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
+  if (!songs.length) { showToast('Belum ada lagu pribadi untuk disimpan offline.', 'info'); return; }
+  jimzzOfflineBatchRunning = true;
+  let saved = 0, already = 0, failed = 0, bytes = 0;
+  try {
+    for (let i = 0; i < songs.length; i++) {
+      if (musicAccountKey() !== owner) throw new Error('Akun berubah. Proses dihentikan demi keamanan.');
+      const song = songs[i];
+      const existing = await jimzzGetCachedPersonalAudio(song);
+      if (existing?.size) { already++; continue; }
+      try {
+        const response = await fetch(song.src, { mode: 'cors', cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const blob = await response.blob();
+        if (!blob.size) throw new Error('File audio kosong.');
+        if (musicAccountKey() !== owner) throw new Error('Akun berubah.');
+        if (await jimzzCachePersonalAudio(song, blob, owner)) { saved++; bytes += blob.size; }
+        else failed++;
+      } catch (error) {
+        console.warn('Offline download failed for', song.judul, error);
+        failed++;
+      }
+      showToast('Menyimpan offline ' + (i + 1) + '/' + songs.length + ' lagu…', 'info');
+    }
+    const mb = (bytes / 1048576).toFixed(1);
+    showToast('Selesai: ' + saved + ' lagu baru disimpan (' + mb + ' MB), ' + already + ' sudah offline, ' + failed + ' gagal.', failed ? 'warning' : 'success');
+  } finally {
+    jimzzOfflineBatchRunning = false;
+  }
+}
+const jimzzOriginalRenderMusicUploadControl = renderMusicUploadControl;
+renderMusicUploadControl = function() {
+  jimzzOriginalRenderMusicUploadControl();
+  const host = document.getElementById('musicUploadControl');
+  if (!host || !getLoggedAccount() || host.querySelector('[data-jimzz-offline-all]')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.jimzzOfflineAll = '1';
+  button.className = 'music-add-btn';
+  button.style.marginLeft = '8px';
+  button.textContent = '↓ Simpan semua offline';
+  button.title = 'Unduh semua lagu pribadi ke perangkat agar bisa diputar tanpa internet';
+  button.addEventListener('click', jimzzSaveAllPersonalSongsOffline);
+  host.appendChild(button);
+};
+</script>
 </body>
 </html>
 
