@@ -5990,6 +5990,27 @@ loadCustomMusic = async function(...args) {
 
 
 <script id="jimzz-smart-offline-library">
+/* List only this account's locally stored audio blobs for storage status and cleanup. */
+async function jimzzOfflineEntries(owner = musicAccountKey()) {
+  if (!owner) return [];
+  const db = await jimzzOpenOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readonly');
+    const store = tx.objectStore(JIMZZ_OFFLINE_STORE);
+    const keysReq = store.getAllKeys();
+    const valuesReq = store.getAll();
+    tx.oncomplete = () => {
+      const prefix = owner + '::';
+      const entries = [];
+      (keysReq.result || []).forEach((key, i) => {
+        const blob = valuesReq.result?.[i];
+        if (String(key).startsWith(prefix) && blob instanceof Blob && blob.size) entries.push({ key, size: blob.size });
+      });
+      resolve(entries);
+    };
+    tx.onerror = () => reject(tx.error || new Error('Tidak bisa membaca daftar penyimpanan offline.'));
+  });
+}
 /* Offline playback always prefers a saved local copy; otherwise normal online streaming remains available. */
 const jimzzPreviousPlaySongWithoutOfflineSwitch = playSong;
 playSong = async function(index) {
