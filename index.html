@@ -6231,6 +6231,9 @@ loadCustomMusic=async function(){
 </script>
 
 <script id="jimzz-reread-audio-tags-on-edit">
+/* Keep parsed metadata in memory so reopening the same editor does not download
+   and decode the same audio file again during this page session. */
+const jimzzEditAudioReadCache=new Map();
 let jimzzEditReadToken=0;
 const jimzzOpenEditorBeforeReread=openPersonalSongEditor;
 openPersonalSongEditor=function(path){
@@ -6245,25 +6248,35 @@ openPersonalSongEditor=function(path){
   album=document.getElementById('musicEditAlbum'),
   lyrics=document.getElementById('musicEditLyrics');
  const saved=jimzzMusicMeta[path]||{};
- const oldValues={title:title?.value||song.judul||'',artist:artist?.value||song.artis||'',album:album?.value||saved.album||'',lyrics:lyrics?.value||song.lyrics||''};
  jimzzManualCoverDraft=null;
  jimzzManualCoverPreview=jimzzSafeCoverArt(saved.coverArt)||jimzzSafeCoverArt(song.coverArt)||'';
  jimzzRenderManualCoverPreview();
- if(status)status.textContent='Sedang membaca ulang file audio untuk mengambil metadata dan cover yang tertanam…';
- if(save){save.disabled=true;save.textContent='Membaca file…';}
+ const cacheKey=path+'|'+String(song.size||0);
+ if(status)status.textContent='Menyiapkan pembacaan metadata audio…';
+ if(save){save.disabled=true;save.textContent='Membaca…';}
  (async()=>{
   try{
-   if(!song.src)throw new Error('Alamat file audio tidak tersedia.');
-   const response=await fetch(song.src,{mode:'cors',cache:'no-store'});
-   if(!response.ok)throw new Error('File audio gagal dibaca (HTTP '+response.status+').');
-   const blob=await response.blob();
-   if(blob.size>150*1024*1024)throw new Error('File lebih dari 150 MB, pembacaan otomatis dibatasi.');
-   const filename=String(song.path||song.judul||'audio.mp3').split('/').pop()||'audio.mp3';
-   const file=new File([blob],filename,{type:blob.type||'audio/mpeg',lastModified:Date.now()});
-   const [tagResult,coverResult]=await Promise.allSettled([jimzzReadAudioTags(file),jimzzExtractAudioArtwork(file)]);
+   let result=jimzzEditAudioReadCache.get(cacheKey);
+   if(!result){
+    result=(async()=>{
+     if(!song.src)throw new Error('Alamat file audio tidak tersedia.');
+     const response=await fetch(song.src,{mode:'cors',cache:'force-cache'});
+     if(!response.ok)throw new Error('File audio gagal dibaca (HTTP '+response.status+').');
+     const length=Number(response.headers.get('content-length')||0);
+     if(length>150*1024*1024)throw new Error('File lebih dari 150 MB, pembacaan otomatis dibatasi.');
+     const blob=await response.blob();
+     if(blob.size>150*1024*1024)throw new Error('File lebih dari 150 MB, pembacaan otomatis dibatasi.');
+     const filename=String(song.path||song.judul||'audio.mp3').split('/').pop()||'audio.mp3';
+     const file=new File([blob],filename,{type:blob.type||'audio/mpeg',lastModified:Date.now()});
+     const [tagResult,coverResult]=await Promise.allSettled([jimzzReadAudioTags(file),jimzzExtractAudioArtwork(file)]);
+     const tags=tagResult.status==='fulfilled'?(tagResult.value||{}):{};
+     const cover=coverResult.status==='fulfilled'?jimzzSafeCoverArt(coverResult.value):'';
+     return {tags,cover};
+    })();
+    jimzzEditAudioReadCache.set(cacheKey,result);
+   }
+   const {tags,cover}=await result;
    if(token!==jimzzEditReadToken||jimzzEditingPath!==path)return;
-   const tags=tagResult.status==='fulfilled'?(tagResult.value||{}):{};
-   const cover=coverResult.status==='fulfilled'?jimzzSafeCoverArt(coverResult.value):'';
    if(title&&tags.title)title.value=tags.title;
    if(artist&&tags.artist)artist.value=tags.artist;
    if(album&&tags.album)album.value=tags.album;
@@ -6275,12 +6288,13 @@ openPersonalSongEditor=function(path){
    }
    const found=[tags.title,tags.artist,tags.album,tags.lyrics,cover].some(Boolean);
    if(status)status.textContent=found
-    ?'File selesai dibaca. Informasi yang tertanam sudah diisikan; kamu masih bisa mengeditnya sebelum menyimpan.'
-    :'File berhasil dibaca, tetapi tidak ditemukan metadata atau cover tertanam. Data tersimpan tetap dipertahankan.';
+    ?'Metadata dan cover siap. Perubahan bisa langsung disimpan.'
+    :'Tidak ada metadata/cover tertanam. Data tersimpan tetap dipakai.';
   }catch(error){
+   jimzzEditAudioReadCache.delete(cacheKey);
    if(token!==jimzzEditReadToken||jimzzEditingPath!==path)return;
    console.warn('Read audio metadata on edit:',error);
-   if(status)status.textContent='File tidak bisa dibaca ulang saat ini. Data yang tersimpan tetap tersedia dan bisa diedit.';
+   if(status)status.textContent='Pembacaan gagal. Data tersimpan tetap tersedia dan bisa diedit.';
   }finally{
    if(token===jimzzEditReadToken&&jimzzEditingPath===path&&save){save.disabled=false;save.textContent='Simpan perubahan';}
   }
