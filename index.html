@@ -5539,7 +5539,7 @@ function jimzzSetMediaNotificationTitle(song = getCurrentMusicSong()) {
         : [];
       navigator.mediaSession.metadata = new MediaMetadata({
         title: String(track?.judul || 'Jimzz Store').trim(),
-        artist: String(track?.artis || '').trim(),
+        artist: [String(track?.artis || '').trim(), 'Jimzz Store'].filter(Boolean).join(' · '),
         album: [String(track?.album || '').trim(), 'Jimzz Store'].filter(Boolean).join(' · '),
         artwork: artworkEntries
       });
