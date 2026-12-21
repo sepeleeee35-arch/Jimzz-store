@@ -5806,3 +5806,137 @@ loadCustomMusic = async function(...args) {
   return songs;
 };
 </script>
+
+
+<script id="jimzz-smart-offline-library">
+/* Spotify-inspired local smart cache controls: no duplicate keys, per-account offline mode and storage management. */
+function jimzzOfflineModeKey(owner = musicAccountKey()) {
+  return owner ? 'jimzz_music_offline_mode_' + owner : '';
+}
+function jimzzIsOfflineMode() {
+  try { return localStorage.getItem(jimzzOfflineModeKey()) === '1'; }
+  catch { return false; }
+}
+async function jimzzOfflineEntries(owner = musicAccountKey()) {
+  if (!owner) return [];
+  const db = await jimzzOpenOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readonly');
+    const store = tx.objectStore(JIMZZ_OFFLINE_STORE);
+    const keysReq = store.getAllKeys();
+    const valuesReq = store.getAll();
+    tx.oncomplete = () => {
+      const prefix = owner + '::';
+      const entries = [];
+      (keysReq.result || []).forEach((key, i) => {
+        if (String(key).startsWith(prefix)) {
+          const blob = valuesReq.result?.[i];
+          if (blob instanceof Blob && blob.size) entries.push({ key, size: blob.size });
+        }
+      });
+      resolve(entries);
+    };
+    tx.onerror = () => reject(tx.error || new Error('Tidak bisa membaca daftar penyimpanan offline.'));
+  });
+}
+async function jimzzRefreshOfflineStatus() {
+  const owner = musicAccountKey();
+  const status = document.getElementById('jimzzMusicStatus');
+  const toggle = document.querySelector('[data-jimzz-offline-mode]');
+  if (toggle) {
+    toggle.textContent = 'Mode offline: ' + (jimzzIsOfflineMode() ? 'AKTIF' : 'MATI');
+    toggle.setAttribute('aria-pressed', jimzzIsOfflineMode() ? 'true' : 'false');
+  }
+  if (!owner || !status) return;
+  try {
+    const entries = await jimzzOfflineEntries(owner);
+    const bytes = entries.reduce((sum, entry) => sum + entry.size, 0);
+    const mb = (bytes / 1048576).toFixed(1);
+    status.textContent = 'Offline di perangkat ini: ' + entries.length + ' lagu · ' + mb + ' MB. ' +
+      (jimzzIsOfflineMode() ? 'Mode offline aktif: lagu yang belum tersimpan tidak akan diputar dari internet.' : 'Smart Cache menyimpan lagu baru saat ditambahkan; gunakan Simpan semua offline untuk lagu lama.');
+  } catch (error) {
+    console.warn('Offline storage status:', error);
+  }
+}
+async function jimzzToggleOfflineMode() {
+  const owner = musicAccountKey();
+  if (!owner) { showToast('Login terlebih dahulu untuk memakai mode offline.', 'warning'); return; }
+  const next = !jimzzIsOfflineMode();
+  try {
+    localStorage.setItem(jimzzOfflineModeKey(owner), next ? '1' : '0');
+    await jimzzRefreshOfflineStatus();
+    showToast(next ? 'Mode offline aktif. Hanya lagu yang sudah tersimpan di perangkat yang dapat diputar.' : 'Mode offline nonaktif. Streaming online diizinkan kembali.', 'success');
+  } catch (error) {
+    showToast('Pengaturan mode offline tidak dapat disimpan.', 'error');
+  }
+}
+async function jimzzManageOfflineStorage() {
+  const owner = musicAccountKey();
+  if (!owner) { showToast('Login terlebih dahulu.', 'warning'); return; }
+  try {
+    const entries = await jimzzOfflineEntries(owner);
+    const bytes = entries.reduce((sum, entry) => sum + entry.size, 0);
+    const mb = (bytes / 1048576).toFixed(1);
+    const estimate = await navigator.storage?.estimate?.();
+    const used = estimate?.usage ? (estimate.usage / 1048576).toFixed(1) + ' MB total penyimpanan situs' : 'penggunaan total perangkat tidak tersedia';
+    const message = 'Cache offline Jimzz Store: ' + entries.length + ' lagu (' + mb + ' MB). ' + used + '.';
+    const status = document.getElementById('jimzzMusicStatus');
+    if (status) status.textContent = message + ' Cache hanya dihapus jika kamu memilih Hapus cache offline.';
+    if (!entries.length) { showToast('Belum ada lagu tersimpan offline.', 'info'); return; }
+    if (!confirm(message + '\\n\\nHapus semua salinan offline akun ini dari perangkat? Lagu di akun online tidak akan terhapus.')) return;
+    const db = await jimzzOpenOfflineDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readwrite');
+      const store = tx.objectStore(JIMZZ_OFFLINE_STORE);
+      entries.forEach(entry => store.delete(entry.key));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Gagal menghapus cache offline.'));
+    });
+    await jimzzRefreshOfflineStatus();
+    showToast('Salinan offline di perangkat ini dihapus. Lagu online tetap aman.', 'success');
+  } catch (error) {
+    console.error('Offline storage manager:', error);
+    showToast('Pengelolaan penyimpanan gagal: ' + (error?.message || 'coba lagi.'), 'error');
+  }
+}
+const jimzzPreviousRenderMusicOfflineControls = renderMusicUploadControl;
+renderMusicUploadControl = function() {
+  jimzzPreviousRenderMusicOfflineControls();
+  const actions = document.querySelector('#page-full-music .jimzz-music-list-actions');
+  if (!actions || !getLoggedAccount()) return;
+  if (!actions.querySelector('[data-jimzz-offline-mode]')) {
+    const mode = document.createElement('button');
+    mode.type = 'button';
+    mode.className = 'jimzz-music-mode-btn';
+    mode.dataset.jimzzOfflineMode = '1';
+    mode.addEventListener('click', jimzzToggleOfflineMode);
+    actions.appendChild(mode);
+  }
+  if (!actions.querySelector('[data-jimzz-offline-manage]')) {
+    const manage = document.createElement('button');
+    manage.type = 'button';
+    manage.className = 'jimzz-music-mode-btn';
+    manage.dataset.jimzzOfflineManage = '1';
+    manage.textContent = 'Kelola penyimpanan';
+    manage.addEventListener('click', jimzzManageOfflineStorage);
+    actions.appendChild(manage);
+  }
+  jimzzRefreshOfflineStatus();
+};
+const jimzzPreviousPlaySongSmartOffline = playSong;
+playSong = async function(index) {
+  const song = allMusicSongs()[index];
+  if (song?.custom) {
+    const cached = await jimzzGetCachedPersonalAudio(song);
+    if (!cached?.size && jimzzIsOfflineMode()) {
+      showToast('Lagu ini belum disimpan offline. Matikan Mode offline atau simpan lagu saat terhubung internet.', 'warning');
+      return;
+    }
+  }
+  return jimzzPreviousPlaySongSmartOffline(index);
+};
+document.addEventListener('online', () => jimzzRefreshOfflineStatus());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) jimzzRefreshOfflineStatus();
+});
+</script>
