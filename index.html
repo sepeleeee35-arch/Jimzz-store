@@ -5713,12 +5713,16 @@ async function jimzzSaveAllPersonalSongsOffline() {
   if (statusNode) statusNode.textContent = 'Sedang memuat daftar lagu untuk disimpan offline…';
   showToast('Sedang memuat daftar lagu…', 'info');
   try {
-    await Promise.race([
-      loadCustomMusic(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Server terlalu lama merespons. Coba muat ulang halaman lalu ulangi.')), 15000))
-    ]);
+    /* Reuse the signed audio URLs already loaded for the visible playlist.
+       Refetching the entire cloud library here is redundant and can stall on
+       accounts with many tracks. Only load when the in-memory library is empty. */
+    let songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
+    if (!songs.length) {
+      await loadCustomMusic();
+      if (musicAccountKey() !== owner) return;
+      songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
+    }
     if (musicAccountKey() !== owner) return;
-    const songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
     if (!songs.length) { showToast('Belum ada lagu pribadi yang bisa disimpan offline.', 'info'); return; }
     jimzzOfflinePickerOwner = owner;
     jimzzOfflinePickerSelected = new Set();
