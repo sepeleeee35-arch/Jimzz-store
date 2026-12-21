@@ -6252,7 +6252,14 @@ openPersonalSongEditor=function(path){
  jimzzManualCoverPreview=jimzzSafeCoverArt(saved.coverArt)||jimzzSafeCoverArt(song.coverArt)||'';
  jimzzRenderManualCoverPreview();
  const cacheKey=path+'|'+String(song.size||0);
- if(status)status.textContent='Menyiapkan pembacaan metadata audio…';
+ /* Saved metadata is already authoritative: don't download the whole audio again
+    just to refill fields that are already stored in the account. */
+ const hasSavedInfo=[saved.title,saved.artist,saved.album,saved.lyrics,saved.coverArt,song.coverArt].some(value=>String(value||'').trim());
+ if(hasSavedInfo){
+  if(status)status.textContent='Metadata tersimpan langsung dimuat. Tidak perlu membaca ulang file audio.';
+  return;
+ }
+ if(status)status.textContent='Membaca metadata audio…';
  if(save){save.disabled=true;save.textContent='Membaca…';}
  (async()=>{
   try{
