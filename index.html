@@ -4925,8 +4925,37 @@ const jimzzOldUpdateUI=updateUI;
 updateUI=function(){jimzzOldUpdateUI();const song=getCurrentMusicSong();jimzzApplyCoverArt(song,song?.coverArt||'');};
 const jimzzOldRenderPlaylist=renderPlaylist;
 renderPlaylist=function(){jimzzOldRenderPlaylist();const host=document.getElementById('musicList');if(!host)return;const songs=allMusicSongs();host.querySelectorAll('.music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),cover=jimzzSafeCoverArt(song?.coverArt);if(thumb&&cover){thumb.textContent='';thumb.style.backgroundImage='url("'+cover+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';}});};
-const jimzzOldLoadCustomMusic=loadCustomMusic;
-loadCustomMusic=async function(){const songs=await jimzzOldLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};song.coverArt=jimzzSafeCoverArt(meta.coverArt)||jimzzSafeCoverArt(song.coverArt);if(meta.album)song.album=meta.album;});customMusicCache.set(customMusicOwner,customMusicSongs);renderPlaylist();renderFullMusicList();updateUI();}catch(error){console.warn('Audio artwork metadata:',error.message);}}return songs;};
+const jimzzCoreLoadCustomMusic= jimzzOriginalLoadCustomMusic;
+loadCustomMusic=async function(){
+ const owner=musicAccountKey();
+ if(!owner)return jimzzCoreLoadCustomMusic();
+ /* Fetch the account's song list and saved metadata together instead of waiting
+    for the song list before requesting artwork and titles. */
+ const [musicResult,metaResult]=await Promise.allSettled([
+  jimzzCoreLoadCustomMusic(),
+  jimzzLoadMusicMeta()
+ ]);
+ if(owner!==musicAccountKey())return customMusicSongs;
+ if(metaResult.status==='fulfilled'){
+  customMusicSongs.forEach(song=>{
+   const meta=jimzzMusicMeta[song.path]||{};
+   if(meta.title)song.judul=meta.title;
+   if(meta.artist)song.artis=meta.artist;
+   if(Object.prototype.hasOwnProperty.call(meta,'lyrics'))song.lyrics=String(meta.lyrics??'');
+   if(meta.album)song.album=meta.album;
+   song.coverArt=jimzzSafeCoverArt(meta.coverArt)||jimzzSafeCoverArt(song.coverArt);
+  });
+  customMusicCache.set(customMusicOwner,customMusicSongs);
+ }else console.warn('Music metadata:',metaResult.reason);
+ if(musicAccountKey()===owner){
+  renderPlaylist();
+  renderFullMusicList();
+  updateUI();
+  updateFullMusicAccess();
+ }
+ if(musicResult.status==='rejected')throw musicResult.reason;
+ return musicResult.value||customMusicSongs;
+};
 </script>
 
 <script id="jimzz-existing-audio-cover-scan">
