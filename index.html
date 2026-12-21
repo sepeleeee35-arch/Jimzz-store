@@ -6147,7 +6147,7 @@ function jimzzEnsureCoverEditor(){
  const block=document.createElement('section');
  block.id='jimzzManualCoverTools';
  block.style.cssText='margin:12px 0;padding:12px;border:1px solid rgba(0,255,136,.2);border-radius:14px;background:rgba(0,255,136,.035)';
- block.innerHTML='<label style="display:block;margin-bottom:9px">Foto cover lagu</label><div style="display:flex;align-items:center;gap:12px"><div id="jimzzManualCoverPreview" style="width:84px;height:84px;flex:0 0 84px;border-radius:12px;background:#17221d center/cover no-repeat;display:grid;place-items:center;color:#9eb5a7;font-size:25px">♪</div><div style="display:flex;flex-direction:column;gap:8px;min-width:0"><button type="button" id="jimzzPickCoverButton">Pilih / ganti foto</button><button type="button" id="jimzzRemoveCoverButton">Hapus cover</button><input id="jimzzManualCoverInput" type="file" accept="image/*" hidden><small style="color:#9eb5a7;line-height:1.4">Cover disimpan bersama data lagu dan tetap tampil setelah login kembali.</small></div></div>';
+ block.innerHTML='<label style="display:block;margin-bottom:9px">Cover lagu</label><div style="display:flex;align-items:center;gap:12px"><button type="button" id="jimzzPickCoverButton">Tambah / ganti cover</button><input id="jimzzManualCoverInput" type="file" accept="image/*" hidden><small style="color:#9eb5a7;line-height:1.4">Cover langsung menjadi gambar latar lagu dan disimpan ke akun.</small></div>';
  const status=document.getElementById('jimzzMp3DetectStatus');
  card.insertBefore(block,status||card.querySelector('label[for="musicEditLyrics"]'));
  document.getElementById('jimzzPickCoverButton').addEventListener('click',()=>document.getElementById('jimzzManualCoverInput').click());
@@ -6165,9 +6165,6 @@ function jimzzEnsureCoverEditor(){
    jimzzRenderManualCoverPreview();showToast('Foto cover siap disimpan.','success');
   }catch(err){showToast('Foto gagal dibaca. Coba gambar lain.','error');}
   e.target.value='';
- });
- document.getElementById('jimzzRemoveCoverButton').addEventListener('click',()=>{
-  jimzzManualCoverDraft='';jimzzManualCoverPreview='';jimzzRenderManualCoverPreview();
  });
 }
 function jimzzRenderManualCoverPreview(){
