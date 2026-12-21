@@ -4926,7 +4926,7 @@ updateUI=function(){jimzzOldUpdateUI();const song=getCurrentMusicSong();jimzzApp
 const jimzzOldRenderPlaylist=renderPlaylist;
 renderPlaylist=function(){jimzzOldRenderPlaylist();const host=document.getElementById('musicList');if(!host)return;const songs=allMusicSongs();host.querySelectorAll('.music-item').forEach((item,index)=>{const song=songs[index],thumb=item.querySelector('.music-item-thumb'),cover=jimzzSafeCoverArt(song?.coverArt);if(thumb&&cover){thumb.textContent='';thumb.style.backgroundImage='url("'+cover+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';}});};
 const jimzzOldLoadCustomMusic=loadCustomMusic;
-loadCustomMusic=async function(){const songs=await jimzzOldLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};song.coverArt=jimzzSafeCoverArt(meta.coverArt);if(meta.album)song.album=meta.album;});customMusicCache.set(customMusicOwner,customMusicSongs);renderPlaylist();renderFullMusicList();updateUI();}catch(error){console.warn('Audio artwork metadata:',error.message);}}return songs;};
+loadCustomMusic=async function(){const songs=await jimzzOldLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};song.coverArt=jimzzSafeCoverArt(meta.coverArt)||jimzzSafeCoverArt(song.coverArt);if(meta.album)song.album=meta.album;});customMusicCache.set(customMusicOwner,customMusicSongs);renderPlaylist();renderFullMusicList();updateUI();}catch(error){console.warn('Audio artwork metadata:',error.message);}}return songs;};
 </script>
 
 <script id="jimzz-existing-audio-cover-scan">
@@ -4942,8 +4942,8 @@ async function jimzzEnsureExistingSongCover(song){
   const response=await fetch(song.src,{mode:'cors',cache:'default'});if(!response.ok)throw new Error('Audio file tidak dapat dibaca');
   const blob=await response.blob();if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk pemeriksaan cover otomatis');
   const cover=await jimzzExtractAudioArtwork(blob);
+  if(!cover){console.info('No embedded cover found in audio:',song.judul||song.path);return;}
   jimzzArtworkScanned.add(key);
-  if(!cover)return;
   song.coverArt=cover;
   if(musicAccountKey()&&song.path){
    const records={...jimzzMusicMeta,[song.path]:{...(jimzzMusicMeta[song.path]||{}),coverArt:cover}};
