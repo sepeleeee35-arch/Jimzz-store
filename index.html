@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Jimzz Store — Top Up & Digital Store</title>
+<title>Jimzz Store</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#00ff88">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -5521,6 +5521,142 @@ uploadPersonalSong = async function(input) {
 };
 </script>
 
+
+<script id="jimzz-offline-music-and-media-title">
+/* Android media notification title + persistent offline copies of personal tracks. */
+document.title = 'Jimzz Store';
+function jimzzSetMediaNotificationTitle() {
+  try {
+    if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'Jimzz Store',
+        artist: '',
+        album: ''
+      });
+    }
+  } catch (error) {
+    console.warn('Media notification metadata:', error);
+  }
+}
+jimzzSetMediaNotificationTitle();
+
+const JIMZZ_OFFLINE_DB = 'jimzz-store-offline-audio-v1';
+const JIMZZ_OFFLINE_STORE = 'tracks';
+let jimzzOfflineDbPromise;
+function jimzzOpenOfflineDb() {
+  if (!('indexedDB' in window)) return Promise.reject(new Error('Penyimpanan offline tidak didukung browser ini.'));
+  if (!jimzzOfflineDbPromise) {
+    jimzzOfflineDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(JIMZZ_OFFLINE_DB, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(JIMZZ_OFFLINE_STORE)) db.createObjectStore(JIMZZ_OFFLINE_STORE);
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Database offline gagal dibuka.'));
+      request.onblocked = () => reject(new Error('Database offline sedang digunakan tab lain.'));
+    });
+  }
+  return jimzzOfflineDbPromise;
+}
+async function jimzzOfflinePut(key, blob) {
+  const db = await jimzzOpenOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readwrite');
+    tx.objectStore(JIMZZ_OFFLINE_STORE).put(blob, key);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error('Gagal menyimpan audio offline.'));
+    tx.onabort = () => reject(tx.error || new Error('Penyimpanan audio offline dibatalkan.'));
+  });
+}
+async function jimzzOfflineGet(key) {
+  const db = await jimzzOpenOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readonly');
+    const request = tx.objectStore(JIMZZ_OFFLINE_STORE).get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('Gagal membaca audio offline.'));
+  });
+}
+function jimzzOfflineKey(song, owner = musicAccountKey()) {
+  return owner && song?.path ? owner + '::' + song.path : '';
+}
+async function jimzzCachePersonalAudio(song, blob, owner = musicAccountKey()) {
+  const key = jimzzOfflineKey(song, owner);
+  if (!key || !(blob instanceof Blob) || !blob.size) return false;
+  try {
+    await jimzzOfflinePut(key, blob);
+    return true;
+  } catch (error) {
+    console.warn('Offline audio cache was not saved:', error);
+    return false;
+  }
+}
+async function jimzzGetCachedPersonalAudio(song) {
+  const key = jimzzOfflineKey(song);
+  if (!key) return null;
+  try { return await jimzzOfflineGet(key); }
+  catch (error) { console.warn('Offline audio cache unavailable:', error); return null; }
+}
+async function jimzzWarmPersonalAudioCache(song, owner = musicAccountKey()) {
+  if (!song?.custom || !song.src || !owner || !navigator.onLine) return false;
+  try {
+    const cached = await jimzzOfflineGet(jimzzOfflineKey(song, owner));
+    if (cached?.size) return true;
+    const response = await fetch(song.src, { mode: 'cors', cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return await jimzzCachePersonalAudio(song, await response.blob(), owner);
+  } catch (error) {
+    console.warn('Could not prepare this song for offline playback:', error);
+    return false;
+  }
+}
+const jimzzOriginalPlaySongOffline = playSong;
+playSong = async function(index) {
+  const song = allMusicSongs()[index];
+  if (!song?.custom) return jimzzOriginalPlaySongOffline(index);
+  const owner = musicAccountKey();
+  const cached = await jimzzGetCachedPersonalAudio(song);
+  if (cached?.size) {
+    const originalSrc = song.src;
+    const objectUrl = URL.createObjectURL(cached);
+    song.src = objectUrl;
+    try {
+      const result = jimzzOriginalPlaySongOffline(index);
+      jimzzSetMediaNotificationTitle();
+      return result;
+    } finally {
+      song.src = originalSrc;
+      setTimeout(() => URL.revokeObjectURL(objectUrl), Math.max(60000, Number(cached.size) / 16000));
+    }
+  }
+  const result = jimzzOriginalPlaySongOffline(index);
+  jimzzSetMediaNotificationTitle();
+  jimzzWarmPersonalAudioCache(song, owner);
+  return result;
+};
+const jimzzOriginalUploadPersonalSongOffline = uploadPersonalSong;
+uploadPersonalSong = async function(input) {
+  const file = input?.files?.[0];
+  const owner = musicAccountKey();
+  const title = (document.getElementById('musicEditTitle')?.value || '').trim();
+  const artist = (document.getElementById('musicEditArtist')?.value || '').trim();
+  const result = await jimzzOriginalUploadPersonalSongOffline(input);
+  if (!file || !owner || musicAccountKey() !== owner) return result;
+  const normalizedTitle = title || file.name.replace(/\.[^.]+$/, '');
+  const normalizedArtist = artist || 'Artis tidak diketahui';
+  const song = customMusicSongs.find(item =>
+    item.custom && Number(item.size) === file.size &&
+    item.judul === normalizedTitle && item.artis === normalizedArtist
+  );
+  if (song) {
+    const saved = await jimzzCachePersonalAudio(song, file, owner);
+    if (saved) showToast('Lagu tersimpan di perangkat dan bisa diputar offline.', 'success');
+    else showToast('Lagu tersimpan di akun. Salinan offline belum berhasil disimpan di perangkat ini.', 'warning');
+  }
+  return result;
+};
+</script>
 </body>
 </html>
 
