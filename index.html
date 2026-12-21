@@ -5765,7 +5765,9 @@ async function jimzzSaveAllPersonalSongsOffline() {
       </div>`;
     const list = modal.querySelector('[data-offline-list]');
     jimzzOfflinePickerSongs.forEach((item, index) => {
-      const row = document.createElement('label');
+      const row = document.createElement('div');
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', item.saved ? '-1' : '0');
       row.className = 'offline-picker-row';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -5870,6 +5872,31 @@ async function jimzzDownloadSelectedOfflineSongs() {
     if (confirmButton) { confirmButton.disabled = false; confirmButton.textContent = 'Coba lagi'; }
   } finally {
     jimzzOfflineBatchRunning = false;
+  }
+}
+async function jimzzManageOfflineStorage() {
+  const owner = musicAccountKey();
+  if (!owner) { showToast('Login terlebih dahulu.', 'warning'); return; }
+  try {
+    const entries = await jimzzOfflineEntries(owner);
+    const bytes = entries.reduce((sum, entry) => sum + entry.size, 0);
+    const estimate = await navigator.storage?.estimate?.();
+    const used = estimate?.usage ? (estimate.usage / 1048576).toFixed(1) + ' MB total penyimpanan situs' : 'penggunaan total situs tidak tersedia';
+    const message = 'Cache offline: ' + entries.length + ' lagu (' + (bytes / 1048576).toFixed(1) + ' MB). ' + used + '.';
+    if (!entries.length) { showToast(message + ' Belum ada lagu offline.', 'info'); return; }
+    if (!confirm(message + '\\n\\nHapus semua salinan offline akun ini dari perangkat? Lagu online tidak akan terhapus.')) return;
+    const db = await jimzzOpenOfflineDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(JIMZZ_OFFLINE_STORE, 'readwrite');
+      const store = tx.objectStore(JIMZZ_OFFLINE_STORE);
+      entries.forEach(entry => store.delete(entry.key));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Gagal menghapus cache offline.'));
+    });
+    await jimzzRefreshOfflineStatus();
+    showToast('Salinan offline dihapus. Lagu online tetap aman.', 'success');
+  } catch (error) {
+    showToast('Pengelolaan penyimpanan gagal: ' + (error?.message || 'coba lagi.'), 'error');
   }
 }
 const jimzzOriginalRenderOfflinePickerControls = renderMusicUploadControl;
