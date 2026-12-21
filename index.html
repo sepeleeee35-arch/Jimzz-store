@@ -5538,9 +5538,9 @@ function jimzzSetMediaNotificationTitle(song = getCurrentMusicSong()) {
         ? [{ src: artwork, sizes: '512x512', type: artwork.startsWith('data:image/png') ? 'image/png' : artwork.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg' }]
         : [];
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: String(track?.judul || 'Jimzz Store').trim(),
-        artist: [String(track?.artis || '').trim(), 'Jimzz Store'].filter(Boolean).join(' · '),
-        album: [String(track?.album || '').trim(), 'Jimzz Store'].filter(Boolean).join(' · '),
+        title: 'Jimzz Store',
+        artist: String(track?.judul || 'Belum ada lagu').trim(),
+        album: '',
         artwork: artworkEntries
       });
     }
