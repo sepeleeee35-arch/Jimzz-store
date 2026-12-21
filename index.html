@@ -4936,7 +4936,10 @@ async function jimzzEnsureExistingSongCover(song){
  const key=musicSongKey(song);if(!key||jimzzArtworkScanned.has(key))return;
  if(jimzzArtworkPending.has(key))return jimzzArtworkPending.get(key);
  const task=(async()=>{try{
-  const response=await fetch(song.src,{mode:'cors'});if(!response.ok)throw new Error('Audio file tidak dapat dibaca');
+  const head=await fetch(song.src,{method:'HEAD',mode:'cors'}).catch(()=>null);
+  const declaredSize=Number(head?.headers?.get('content-length')||0);
+  if(declaredSize>150*1024*1024)throw new Error('File terlalu besar untuk pemeriksaan cover otomatis');
+  const response=await fetch(song.src,{mode:'cors',cache:'default'});if(!response.ok)throw new Error('Audio file tidak dapat dibaca');
   const blob=await response.blob();if(blob.size>150*1024*1024)throw new Error('File terlalu besar untuk pemeriksaan cover otomatis');
   const cover=await jimzzExtractAudioArtwork(blob);
   jimzzArtworkScanned.add(key);
@@ -4947,7 +4950,7 @@ async function jimzzEnsureExistingSongCover(song){
    await accountApi('music-meta',{mode:'set',records});jimzzMusicMeta=records;
   }
   renderPlaylist();renderFullMusicList();updateUI();
- }catch(error){jimzzArtworkScanned.add(key);console.warn('Existing audio artwork scan:',error.message);}
+ }catch(error){console.warn('Existing audio artwork scan (retryable):',error.message);}
  finally{jimzzArtworkPending.delete(key);}})();
  jimzzArtworkPending.set(key,task);return task;
 }
@@ -4975,7 +4978,7 @@ jimzzExtractAudioArtwork=async function(file){
   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return '';}ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
   return canvas.toDataURL('image/jpeg',.8);
- }catch(error){console.warn('Embedded artwork read failed:',error);return '';}
+ }catch(error){console.warn('Embedded artwork read failed:',error);throw error;}
 };
 function jimzzArtworkColor(dataUrl){
  return new Promise(resolve=>{if(!dataUrl)return resolve('#376f72');const image=new Image();image.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(image,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let r=0,g=0,b=0,n=0;for(let i=0;i<d.length;i+=4){const mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);if(mx-mn<22||mx<35||mx>240)continue;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}if(!n)return resolve('#376f72');r=Math.round(r/n*.58);g=Math.round(g/n*.58);b=Math.round(b/n*.58);resolve('rgb('+r+','+g+','+b+')');}catch{resolve('#376f72');}};image.onerror=()=>resolve('#376f72');image.src=dataUrl;});
@@ -5859,30 +5862,42 @@ async function jimzzDownloadSelectedOfflineSongs() {
   const modal = document.getElementById('jimzzOfflinePicker');
   const confirmButton = modal?.querySelector('[data-offline-confirm]');
   const status = document.getElementById('jimzzMusicStatus');
-  if (confirmButton) { confirmButton.disabled = true; confirmButton.textContent = 'Menyiapkan…'; }
-  let saved = 0, already = 0, failed = 0, bytes = 0;
+  const concurrency = Math.min(3, selected.length);
+  let completed = 0, saved = 0, already = 0, failed = 0, bytes = 0;
+  if (confirmButton) { confirmButton.disabled = true; confirmButton.textContent = 'Menyiapkan 0/' + selected.length; }
+  if (status) status.textContent = 'Mengunduh ' + selected.length + ' lagu secara paralel (maks. ' + concurrency + ' sekaligus)…';
   try {
-    for (let i = 0; i < selected.length; i++) {
-      if (musicAccountKey() !== owner) throw new Error('Akun berubah. Proses dihentikan demi keamanan.');
-      const song = selected[i].song;
-      const existing = await jimzzGetCachedPersonalAudio(song);
-      if (existing?.size) { already++; continue; }
-      try {
-        const response = await fetch(song.src, { mode: 'cors', cache: 'no-store' });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const blob = await response.blob();
-        if (!blob.size) throw new Error('File audio kosong.');
-        if (musicAccountKey() !== owner) throw new Error('Akun berubah.');
-        if (await jimzzCachePersonalAudio(song, blob, owner)) { saved++; bytes += blob.size; }
-        else failed++;
-      } catch (error) {
-        console.warn('Offline save failed for', song.judul, error);
-        failed++;
+    let nextIndex = 0;
+    const worker = async () => {
+      while (true) {
+        if (musicAccountKey() !== owner) throw new Error('Akun berubah. Proses dihentikan demi keamanan.');
+        const index = nextIndex++;
+        if (index >= selected.length) return;
+        const song = selected[index].song;
+        try {
+          const existing = await jimzzGetCachedPersonalAudio(song);
+          if (existing?.size) { already++; }
+          else {
+            const response = await fetch(song.src, { mode: 'cors', cache: 'default' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const blob = await response.blob();
+            if (!blob.size) throw new Error('File audio kosong.');
+            if (musicAccountKey() !== owner) throw new Error('Akun berubah.');
+            if (await jimzzCachePersonalAudio(song, blob, owner)) { saved++; bytes += blob.size; }
+            else failed++;
+          }
+        } catch (error) {
+          console.warn('Offline save failed for', song.judul, error);
+          failed++;
+        } finally {
+          completed++;
+          const progress = 'Mengunduh offline ' + completed + '/' + selected.length + ' lagu…';
+          if (status) status.textContent = progress;
+          if (confirmButton) confirmButton.textContent = '⏳ ' + completed + '/' + selected.length;
+        }
       }
-      const progress = 'Menyimpan offline ' + (i + 1) + '/' + selected.length + ' lagu…';
-      if (status) status.textContent = progress;
-      if (confirmButton) confirmButton.textContent = '⏳ ' + (i + 1) + '/' + selected.length;
-    }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
     const summary = 'Selesai: ' + saved + ' lagu disimpan (' + (bytes / 1048576).toFixed(1) + ' MB), ' + already + ' sudah tersimpan, ' + failed + ' gagal.';
     if (status) status.textContent = summary + ' Salinan offline tersimpan di perangkat ini.';
     showToast(summary, failed ? 'warning' : 'success');
@@ -5967,32 +5982,33 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) jimz
 </html>
 
 <script id="jimzz-auto-existing-artwork-scan">
-/* Automatically inspect existing uploaded tracks after the account music library loads. */
+/* Scan existing tracks with two workers so cover art appears sooner without
+   opening too many large audio downloads at once. Failed network reads remain retryable. */
 let jimzzAutoArtworkScanRunning = false;
 let jimzzAutoArtworkScanOwner = '';
 
 async function jimzzRunExistingArtworkScan(owner) {
-  if (!owner || String(getLoggedAccount()?.id || '') !== owner) return;
-  if (jimzzAutoArtworkScanRunning) return;
+  if (!owner || String(getLoggedAccount()?.id || '') !== owner || jimzzAutoArtworkScanRunning) return;
   jimzzAutoArtworkScanRunning = true;
   jimzzAutoArtworkScanOwner = owner;
   try {
-    let index = 0;
-    while (
-      String(getLoggedAccount()?.id || '') === owner &&
-      jimzzAutoArtworkScanOwner === owner &&
-      index < customMusicSongs.length
-    ) {
-      const song = customMusicSongs[index++];
-      if (!song || song.coverArt || !song.custom || !song.src) continue;
-      const key = musicSongKey(song);
-      if (!key || jimzzArtworkScanned.has(key)) continue;
-      try {
-        await jimzzEnsureExistingSongCover(song);
-      } catch (error) {
-        console.warn('Automatic artwork scan skipped one track:', error);
+    const pending = customMusicSongs.filter(song =>
+      song?.custom && song?.src && !song.coverArt &&
+      !jimzzArtworkScanned.has(musicSongKey(song))
+    );
+    let cursor = 0;
+    const worker = async () => {
+      while (
+        String(getLoggedAccount()?.id || '') === owner &&
+        jimzzAutoArtworkScanOwner === owner
+      ) {
+        const song = pending[cursor++];
+        if (!song) return;
+        try { await jimzzEnsureExistingSongCover(song); }
+        catch (error) { console.warn('Automatic artwork scan will retry this track:', error); }
       }
-    }
+    };
+    await Promise.all([worker(), worker()]);
   } finally {
     jimzzAutoArtworkScanRunning = false;
     jimzzAutoArtworkScanOwner = '';
@@ -6003,9 +6019,7 @@ const jimzzLoadMusicWithArtworkAutoScan = loadCustomMusic;
 loadCustomMusic = async function(...args) {
   const songs = await jimzzLoadMusicWithArtworkAutoScan.apply(this, args);
   const owner = String(getLoggedAccount()?.id || '');
-  if (owner && songs && songs.length) {
-    setTimeout(() => jimzzRunExistingArtworkScan(owner), 250);
-  }
+  if (owner && songs && songs.length) setTimeout(() => jimzzRunExistingArtworkScan(owner), 250);
   return songs;
 };
 </script>
