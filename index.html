@@ -5689,12 +5689,24 @@ async function jimzzSaveAllPersonalSongsOffline() {
   if (!owner) { showToast('Login terlebih dahulu untuk menyimpan lagu offline.', 'warning'); return; }
   if (jimzzOfflineBatchRunning) { showToast('Penyimpanan offline sedang berjalan.', 'info'); return; }
   if (!navigator.onLine) { showToast('Hubungkan internet untuk mengunduh lagu ke perangkat terlebih dahulu.', 'warning'); return; }
-  await loadCustomMusic();
-  const songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
-  if (!songs.length) { showToast('Belum ada lagu pribadi untuk disimpan offline.', 'info'); return; }
+  const status = document.getElementById('jimzzMusicStatus');
+  const setStatus = message => { if (status) status.textContent = message; };
   jimzzOfflineBatchRunning = true;
+  const button = document.querySelector('[data-jimzz-offline-all]');
+  if (button) { button.disabled = true; button.textContent = '⏳ Menyiapkan…'; }
+  setStatus('Menyiapkan daftar lagu untuk disimpan offline…');
+  showToast('Menyiapkan penyimpanan offline…', 'info');
   let saved = 0, already = 0, failed = 0, bytes = 0;
   try {
+    await loadCustomMusic();
+    const songs = customMusicSongs.filter(song => song?.custom && song?.src && song?.path);
+    if (!songs.length) {
+      setStatus('Belum ada lagu pribadi yang bisa disimpan offline.');
+      showToast('Belum ada lagu pribadi untuk disimpan offline.', 'info');
+      return;
+    }
+    setStatus('Menyimpan 0/' + songs.length + ' lagu offline…');
+
     for (let i = 0; i < songs.length; i++) {
       if (musicAccountKey() !== owner) throw new Error('Akun berubah. Proses dihentikan demi keamanan.');
       const song = songs[i];
@@ -5712,29 +5724,41 @@ async function jimzzSaveAllPersonalSongsOffline() {
         console.warn('Offline download failed for', song.judul, error);
         failed++;
       }
-      showToast('Menyimpan offline ' + (i + 1) + '/' + songs.length + ' lagu…', 'info');
+      const progress = 'Menyimpan offline ' + (i + 1) + '/' + songs.length + ' lagu…';
+      setStatus(progress);
+      if (button) button.textContent = '⏳ ' + (i + 1) + '/' + songs.length;
     }
     const mb = (bytes / 1048576).toFixed(1);
-    showToast('Selesai: ' + saved + ' lagu baru disimpan (' + mb + ' MB), ' + already + ' sudah offline, ' + failed + ' gagal.', failed ? 'warning' : 'success');
+    const summary = 'Selesai: ' + saved + ' lagu baru disimpan (' + mb + ' MB), ' + already + ' sudah offline, ' + failed + ' gagal.';
+    setStatus(summary + ' Lagu tersimpan di perangkat ini. Jangan hapus data situs/browser jika ingin mempertahankan salinan offline.');
+    showToast(summary, failed ? 'warning' : 'success');
+  } catch (error) {
+    console.error('Save all offline failed:', error);
+    setStatus('Penyimpanan offline gagal: ' + (error?.message || 'Kesalahan tidak diketahui'));
+    showToast('Penyimpanan offline gagal: ' + (error?.message || 'coba lagi.'), 'error');
   } finally {
     jimzzOfflineBatchRunning = false;
+    if (button) { button.disabled = false; button.textContent = '↓ Simpan semua offline'; }
   }
 }
 const jimzzOriginalRenderMusicUploadControl = renderMusicUploadControl;
 renderMusicUploadControl = function() {
   jimzzOriginalRenderMusicUploadControl();
-  const host = document.getElementById('musicUploadControl');
-  if (!host || !getLoggedAccount() || host.querySelector('[data-jimzz-offline-all]')) return;
+  /* Offline controls belong to the full Musik page, never the floating mini-player. */
+  const floatingHost = document.getElementById('musicUploadControl');
+  floatingHost?.querySelectorAll('[data-jimzz-offline-all]').forEach(node => node.remove());
+  const actions = document.querySelector('#page-full-music .jimzz-music-list-actions');
+  if (!actions || !getLoggedAccount() || actions.querySelector('[data-jimzz-offline-all]')) return;
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.jimzzOfflineAll = '1';
-  button.className = 'music-add-btn';
-  button.style.marginLeft = '8px';
+  button.className = 'jimzz-music-mode-btn';
   button.textContent = '↓ Simpan semua offline';
-  button.title = 'Unduh semua lagu pribadi ke perangkat agar bisa diputar tanpa internet';
+  button.title = 'Simpan seluruh lagu pribadi ke perangkat ini untuk diputar tanpa internet';
   button.addEventListener('click', jimzzSaveAllPersonalSongsOffline);
-  host.appendChild(button);
+  actions.appendChild(button);
 };
+
 </script>
 </body>
 </html>
