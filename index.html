@@ -6368,6 +6368,8 @@ function jimzzRestoreAllSongWallpapers(){
  const songs=allMusicSongs();
  songs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};const art=jimzzWallpaperSafe(meta.coverArt)||jimzzWallpaperSafe(song.coverArt);if(art)jimzzSetSongWallpaper(song,art);});
 }
+const jimzzWallpaperBaseLoad=loadCustomMusic;
+loadCustomMusic=async function(){const songs=await jimzzWallpaperBaseLoad();jimzzRestoreAllSongWallpapers();return songs;};
 document.addEventListener('DOMContentLoaded',()=>{
  jimzzEnsureWallpaperUI();jimzzEnsureEditSearchButton();jimzzRestoreAllSongWallpapers();
 });
