@@ -6658,49 +6658,6 @@ closeMusicEditor=function(){jimzzEditReadToken++;jimzzCloseEditorBeforeRead();};
 </script>
 
 
-<!-- Jimzz Store: completely disable cover-art functionality while keeping music playback and visualizer. -->
-<style id="jimzz-remove-all-cover-art">
-#jimzzManualCoverTools,
-#jimzzManualCoverPreview,
-#jimzzManualCoverInput,
-#jimzzPickCoverButton,
-#jimzzNowPlayingArtwork { display:none!important; }
-#musicCover,#jimzzMusicNowCover,
-.music-item-thumb,.jimzz-full-track-cover,
-.jimzz-now-art-wrap,.jimzz-music-now-cover {
-  background-image:none!important;
-}
-.music-item-thumb,.jimzz-full-track-cover {
-  background-color:rgba(0,255,136,.08)!important;
-  background-image:none!important;
-}
-</style>
-<script id="jimzz-remove-all-cover-art-runtime">
-/* Do not fetch, parse, save, restore, or render artwork. Music metadata,
-   playback, offline audio, and the visualizer remain available. */
-jimzzExtractAudioArtwork = async function(){ return ''; };
-jimzzEnsureExistingSongCover = async function(){ return; };
-jimzzAutoRestoreSongCover = async function(){ return; };
-jimzzRunExistingArtworkScan = async function(){ return; };
-jimzzApplyCoverArt = function(){};
-jimzzApplySongCovers = function(){};
-jimzzSetNowPlayingArtwork = async function(){
-  const image=document.getElementById('jimzzNowPlayingArtwork');
-  if(image){image.removeAttribute('src');image.style.display='none';}
-};
-if(typeof jimzzArtworkScanned!=='undefined' && jimzzArtworkScanned.clear) jimzzArtworkScanned.clear();
-if(typeof jimzzArtworkPending!=='undefined' && jimzzArtworkPending.clear) jimzzArtworkPending.clear();
-if(typeof jimzzAutoCoverScanned!=='undefined' && jimzzAutoCoverScanned.clear) jimzzAutoCoverScanned.clear();
-if(typeof jimzzAutoCoverActive!=='undefined' && jimzzAutoCoverActive.clear) jimzzAutoCoverActive.clear();
-document.addEventListener('DOMContentLoaded',()=>{
-  document.querySelectorAll('#jimzzManualCoverTools,#jimzzManualCoverPreview,#jimzzNowPlayingArtwork').forEach(el=>el.remove());
-  document.querySelectorAll('#musicCover,#jimzzMusicNowCover,.music-item-thumb,.jimzz-full-track-cover').forEach(el=>{
-    el.style.backgroundImage='none';
-  });
-});
-</script>
-
-
 <script id="jimzz-edit-metadata-search-and-permanent-save">
 /* Explicit metadata search for an existing personal song. Saved account data
    stays authoritative when the editor opens; searching only runs on button tap. */
