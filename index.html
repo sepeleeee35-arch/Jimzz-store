@@ -6399,9 +6399,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  const el=()=>document.getElementById('jimzzNowPlayingLyrics');
  let currentKey='',lines=[],active=-1,lastDuration=0;
  function parseLyrics(raw,duration){
-  const rows=String(raw||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+  const rows=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const timed=[];
-  const re=/\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
+  const re=/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
   for(const row of rows){
    const tags=[...row.matchAll(re)];
    if(tags.length){
@@ -6413,7 +6413,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
   }
   if(timed.length)return timed.sort((a,b)=>a.time-b.time);
-  const plain=rows.filter(x=>!/^\\[[a-z]+:/i.test(x));
+  const plain=rows.filter(x=>!/^\[[a-z]+:/i.test(x));
   if(!plain.length)return [];
   const span=Number.isFinite(duration)&&duration>0?duration:plain.length*4;
   return plain.map((text,i)=>({time:plain.length===1?0:i*span/plain.length,text}));
@@ -6428,7 +6428,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const duration=window.audio?.duration||document.getElementById('audioPlayer')?.duration||0;
   if(key===currentKey&&Math.abs(duration-lastDuration)<1)return;
   currentKey=key;lastDuration=duration;
-  lines=parseLyrics(raw,duration);node.classList.add('jimzz-synced-lines');node.replaceChildren();
+  lines=parseLyrics(raw,duration);active=-1;node.classList.add('jimzz-synced-lines');node.replaceChildren();
   if(!lines.length){node.textContent='Lirik belum ditambahkan untuk lagu ini.';return;}
   lines.forEach((line,i)=>{
    const row=document.createElement('div');row.className='jimzz-lyric-line';row.textContent=line.text;row.dataset.index=String(i);node.appendChild(row);
