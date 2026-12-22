@@ -4327,80 +4327,31 @@ function renderPlaylist() {
     </div>
   `).join('');
 }
-let musicAudioContext=null,musicAnalyser=null,musicMirrorSource=null,musicSilentGain=null,musicVisualizerFrame=0,musicVisualizerData=null,musicMirrorAudio=null,musicVisualizerHasSignal=false;
+let musicVisualizerFrame=0,musicVisualizerHasSignal=false;
 function setupMusicVisualizer(){
   if(!audio||audio.paused)return;
-  const canvas=document.getElementById('musicCover');
-  if(!canvas)return;
-  try{
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-    if(!AudioContextClass)return;
-    if(!musicAudioContext)musicAudioContext=new AudioContextClass();
-    if(!musicMirrorAudio){
-      musicMirrorAudio=new Audio();
-      musicMirrorAudio.crossOrigin='anonymous';
-      musicMirrorAudio.preload='auto';
-      musicMirrorAudio.addEventListener('loadedmetadata',()=>{
-        if(audio&&!audio.paused){
-          try{musicMirrorAudio.currentTime=Math.min(audio.currentTime||0,musicMirrorAudio.duration||audio.currentTime||0);}catch{}
-          musicMirrorAudio.play().catch(()=>{});
-        }
-      });
-      musicMirrorAudio.addEventListener('error',()=>{musicVisualizerHasSignal=false;stopMusicVisualizer();});
-      musicMirrorSource=musicAudioContext.createMediaElementSource(musicMirrorAudio);
-      musicAnalyser=musicAudioContext.createAnalyser();
-      musicAnalyser.fftSize=256;
-      musicAnalyser.smoothingTimeConstant=0.78;
-      musicVisualizerData=new Uint8Array(musicAnalyser.frequencyBinCount);
-      musicSilentGain=musicAudioContext.createGain();
-      musicSilentGain.gain.value=0;
-      musicMirrorSource.connect(musicAnalyser);
-      musicAnalyser.connect(musicSilentGain);
-      musicSilentGain.connect(musicAudioContext.destination);
-    }
-    const source=audio.currentSrc||audio.src;
-    if(source&&musicMirrorAudio.src!==source){
-      musicMirrorAudio.pause();
-      musicMirrorAudio.src=source;
-      musicMirrorAudio.load();
-    }else if(musicMirrorAudio.readyState>=1){
-      const drift=Math.abs((musicMirrorAudio.currentTime||0)-(audio.currentTime||0));
-      if(drift>0.7)try{musicMirrorAudio.currentTime=audio.currentTime||0;}catch{}
-      if(musicMirrorAudio.paused)musicMirrorAudio.play().catch(()=>{});
-    }
-    if(musicAudioContext.state==='suspended')musicAudioContext.resume().catch(()=>{});
-    drawMusicVisualizer();
-  }catch(error){
-    console.warn('Separate visualizer unavailable; main audio is untouched:',error);
-    stopMusicVisualizer();
-  }
+  drawMusicVisualizer();
 }
 function drawMusicVisualizer(){
   if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
   const canvases=['musicCover','jimzzMusicNowCover','jimzzNowPlayingVisualizer'].map(id=>document.getElementById(id)).filter(Boolean);
-  if(!canvases.length||!musicAnalyser||!audio||audio.paused)return;
+  if(!canvases.length||!audio||audio.paused)return;
   const barsPerSide=4,gap=5,barW=7;
-  const render=()=>{
+  const render=(stamp)=>{
     if(!audio||audio.paused){musicVisualizerFrame=0;return;}
-    musicAnalyser.getByteFrequencyData(musicVisualizerData);
-    let energy=0;
-    for(let i=0;i<musicVisualizerData.length;i++)energy+=musicVisualizerData[i];
-    musicVisualizerHasSignal=energy>musicVisualizerData.length*2;
+    const t=(Number(audio.currentTime)||0)*5+(stamp||0)*0.002;
     canvases.forEach(canvas=>{
       const ctx=canvas.getContext('2d');if(!ctx)return;
       const w=canvas.width,h=canvas.height,centerX=w/2,centerY=h/2;
       ctx.clearRect(0,0,w,h);
-      const centerBin=Math.max(0,Math.floor(musicVisualizerData.length*.08));
       for(let side=0;side<=barsPerSide;side++){
-        const bin=Math.min(musicVisualizerData.length-1,Math.floor(centerBin+side*musicVisualizerData.length*.105));
-        const level=musicVisualizerHasSignal?musicVisualizerData[bin]/255:0;
-        const bh=musicVisualizerHasSignal?Math.max(4,level*(h-14)):6;
+        const pulse=(Math.sin(t+side*0.82)+Math.sin(t*0.63+side*1.37)+2)/4;
+        const bh=6+pulse*(h-18);
         const x=centerX-barW/2-side*(barW+gap);
-        ctx.fillStyle='#00e676';ctx.shadowColor='rgba(0,230,118,.4)';ctx.shadowBlur=level>.15?5:0;
+        ctx.fillStyle='#00e676';
         ctx.fillRect(x,centerY-bh/2,barW,bh);
         if(side>0)ctx.fillRect(centerX-barW/2+(side*(barW+gap)),centerY-bh/2,barW,bh);
       }
-      ctx.shadowBlur=0;
     });
     musicVisualizerFrame=requestAnimationFrame(render);
   };
@@ -4409,7 +4360,6 @@ function drawMusicVisualizer(){
 function stopMusicVisualizer(){
   if(musicVisualizerFrame)cancelAnimationFrame(musicVisualizerFrame);
   musicVisualizerFrame=0;
-  if(musicMirrorAudio)musicMirrorAudio.pause();
   ['musicCover','jimzzMusicNowCover','jimzzNowPlayingVisualizer'].forEach(id=>{
     const canvas=document.getElementById(id),ctx=canvas?.getContext('2d');if(!ctx)return;
     ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#00e676';
@@ -4419,8 +4369,9 @@ function stopMusicVisualizer(){
 function initMusicEvents() {
   audio=document.getElementById('audioPlayer');
   if(!audio)return;
+  audio.preload='none';
   audio.volume=musicVolume;audio.muted=musicMuted;
-  audio.addEventListener('timeupdate',()=>{if(musicMirrorAudio&&!musicMirrorAudio.paused&&Math.abs(musicMirrorAudio.currentTime-audio.currentTime)>0.7){try{musicMirrorAudio.currentTime=audio.currentTime;}catch{}}const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
+  audio.addEventListener('timeupdate',()=>{const percent=audio.duration?(audio.currentTime/audio.duration)*100:0,fill=document.getElementById('progressFill');if(fill)fill.style.width=percent+'%';updateMusicProgress();});
   audio.addEventListener('loadedmetadata',updateMusicProgress);
   audio.addEventListener('durationchange',updateMusicProgress);
   audio.addEventListener('play',()=>{setupMusicVisualizer();updateUI();});
@@ -4492,24 +4443,7 @@ setInterval(() => {
   }
 }, 5000);
 
-// ============================================
-// CACHE / SERVICE WORKER CLEANUP
-// ============================================
-(async function cleanOldAppCache(){
-  try {
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      for (const reg of regs) await reg.unregister();
-    }
-    if (window.caches) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map(k => caches.delete(k)));
-    }
-  } catch(e) {
-    console.warn('Cache cleanup:', e);
-  }
-})();
-
+// Cache and Service Worker data are preserved; do not purge user caches on startup.
 // ============================================
 // START APP
 // ============================================
