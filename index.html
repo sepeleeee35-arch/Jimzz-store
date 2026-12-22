@@ -6205,6 +6205,173 @@ loadCustomMusic=async function(){
  #musicPage,#musicSection,.music-page,.music-container,.music-content{width:100%;max-width:1120px;margin-left:auto;margin-right:auto}
 }
 </style>
+
+<style id="jimzz-song-wallpaper-ui">
+#jimzzSongWallpaperBox{margin:10px 0 14px;padding:13px;border:1px solid rgba(0,255,136,.24);border-radius:14px;background:rgba(0,255,136,.045)}
+#jimzzSongWallpaperBox .jw-title{display:block;margin:0 0 8px;color:#dfffee;font-size:12px;font-weight:800}
+#jimzzSongWallpaperBox .jw-preview{width:100%;height:150px;display:grid;place-items:center;overflow:hidden;border:1px dashed rgba(0,255,136,.3);border-radius:11px;background:#07110b;color:#82978a;font-size:12px}
+#jimzzSongWallpaperBox .jw-preview img{width:100%;height:100%;object-fit:cover;display:block}
+#jimzzSongWallpaperBox .jw-actions{display:flex;gap:8px;margin-top:9px}
+#jimzzSongWallpaperBox .jw-actions button{flex:1;padding:10px;border:1px solid rgba(0,255,136,.3);border-radius:10px;background:rgba(0,255,136,.1);color:#cffff0;font-weight:750;font-size:11px}
+#jimzzSongWallpaperBox input{display:none}
+#jimzzSearchSongData{display:block!important;margin:0 0 12px!important}
+#jimzzNowPlayingArtwork.jimzz-has-art{display:block!important;object-fit:cover}
+</style>
+<script id="jimzz-song-wallpaper-persistent">
+let jimzzWallpaperDraft = null;
+let jimzzWallpaperCurrent = '';
+let jimzzWallpaperExtractPromise = null;
+
+function jimzzWallpaperSafe(value){
+ return typeof value==='string' && /^data:image\/(jpeg|png|webp);base64,/i.test(value) ? value : '';
+}
+function jimzzWallpaperCompress(blob){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(blob),img=new Image();
+  img.onload=()=>{
+   try{
+    const scale=Math.min(1,640/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round((img.naturalWidth||img.width)*scale));
+    canvas.height=Math.max(1,Math.round((img.naturalHeight||img.height)*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw new Error('Pemrosesan gambar tidak tersedia.');
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    resolve(canvas.toDataURL('image/jpeg',.82));
+   }catch(e){reject(e);}finally{URL.revokeObjectURL(url);}
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Foto tidak bisa dibaca.'));};
+  img.src=url;
+ });
+}
+async function jimzzExtractAudioArtwork(file){
+ try{
+  if(!jimzzWallpaperExtractPromise)jimzzWallpaperExtractPromise=import('https://esm.sh/@pico-brief/audio-info@1.0.2?bundle');
+  const mod=await jimzzWallpaperExtractPromise,reader=mod.default||mod.audioInfo;
+  if(typeof reader!=='function')return '';
+  const info=reader(await file.arrayBuffer()),images=Array.isArray(info.albumArt)?info.albumArt:[];
+  if(!images.length)return '';
+  const art=images.find(x=>/front/i.test(x.type||''))||images[0];
+  if(!art.data||!art.mimeType||!/^image\/(jpeg|png|webp|gif)$/i.test(art.mimeType)||art.size>8*1024*1024)return '';
+  return await jimzzWallpaperCompress(new Blob([art.data],{type:art.mimeType}));
+ }catch(error){console.warn('Embedded song wallpaper:',error);return '';}
+}
+function jimzzEnsureWallpaperUI(){
+ const album=document.getElementById('musicEditAlbum');
+ if(!album)return;
+ let box=document.getElementById('jimzzSongWallpaperBox');
+ if(!box){
+  box=document.createElement('section');box.id='jimzzSongWallpaperBox';
+  box.innerHTML='<span class="jw-title">Wallpaper lagu</span><div class="jw-preview" id="jimzzSongWallpaperPreview">Cover art lagu akan muncul di sini</div><div class="jw-actions"><button type="button" id="jimzzChooseSongWallpaper">Tambah / ganti foto</button></div><input type="file" id="jimzzSongWallpaperInput" accept="image/jpeg,image/png,image/webp">';
+  album.insertAdjacentElement('afterend',box);
+  const input=box.querySelector('#jimzzSongWallpaperInput');
+  box.querySelector('#jimzzChooseSongWallpaper').addEventListener('click',()=>input.click());
+  input.addEventListener('change',async()=>{
+   const file=input.files&&input.files[0];if(!file)return;
+   if(!/^image\/(jpeg|png|webp)$/i.test(file.type)){showToast('Pilih gambar JPG, PNG, atau WEBP.','warning');input.value='';return;}
+   if(file.size>12*1024*1024){showToast('Ukuran foto maksimal 12 MB.','warning');input.value='';return;}
+   const button=box.querySelector('#jimzzChooseSongWallpaper');button.disabled=true;button.textContent='Memproses foto…';
+   try{jimzzWallpaperDraft=await jimzzWallpaperCompress(file);jimzzWallpaperCurrent=jimzzWallpaperDraft;jimzzRenderWallpaperPreview();showToast('Wallpaper siap disimpan bersama lagu.','success');}
+   catch(error){showToast(error.message||'Foto gagal diproses.','error');}
+   finally{button.disabled=false;button.textContent='Tambah / ganti foto';input.value='';}
+  });
+ }
+ const label=document.querySelector('label[for="musicEditTitle"]');
+ const search=document.getElementById('jimzzSearchSongData');
+ if(search&&label)label.insertAdjacentElement('beforebegin',search);
+}
+function jimzzRenderWallpaperPreview(){
+ const preview=document.getElementById('jimzzSongWallpaperPreview');if(!preview)return;
+ const art=jimzzWallpaperSafe(jimzzWallpaperDraft===null?jimzzWallpaperCurrent:jimzzWallpaperDraft);
+ preview.innerHTML='';
+ if(art){const img=document.createElement('img');img.src=art;img.alt='Wallpaper lagu';preview.appendChild(img);}
+ else preview.textContent='Cover art lagu akan muncul di sini';
+}
+function jimzzSetSongWallpaper(song,art){
+ const safe=jimzzWallpaperSafe(art);if(!song)return;
+ song.coverArt=safe;
+ const apply=(el)=>{
+  if(!el)return;
+  let img=el.querySelector(':scope > .jimzz-wallpaper-img');
+  if(safe){
+   if(!img){img=document.createElement('img');img.className='jimzz-wallpaper-img';img.alt='Wallpaper lagu';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block';el.appendChild(img);}
+   img.src=safe;el.style.backgroundImage='none';el.textContent='';
+  }else if(img)img.remove();
+ };
+ const songs=allMusicSongs(),index=songs.indexOf(song);
+ const list=document.getElementById('musicList');
+ const full=document.getElementById('jimzzFullMusicList');
+ if(list&&index>=0)apply(list.querySelectorAll('.music-item')[index]?.querySelector('.music-item-thumb'));
+ if(full&&index>=0)apply(full.querySelectorAll('.jimzz-full-track')[index]?.querySelector('.jimzz-full-track-cover'));
+ if(getCurrentMusicSong()===song){
+  let img=document.getElementById('jimzzNowPlayingArtwork');
+  const wrap=document.querySelector('.jimzz-now-art-wrap');
+  if(!img&&wrap){img=document.createElement('img');img.id='jimzzNowPlayingArtwork';img.className='jimzz-now-art';img.alt='Wallpaper lagu';wrap.appendChild(img);}
+  if(img){img.src=safe;img.classList.toggle('jimzz-has-art',!!safe);}
+  const mini=document.querySelector('.jimzz-music-now-cover');
+  if(mini){mini.style.backgroundImage=safe?'url("'+safe+'")':'';mini.textContent=safe?'':'♫';}
+ }
+}
+function jimzzWallpaperPrepareEditor(path){
+ jimzzEnsureWallpaperUI();
+ const song=customMusicSongs.find(x=>x.path===path);
+ const saved=jimzzMusicMeta[path]||{};
+ jimzzWallpaperCurrent=jimzzWallpaperSafe(saved.coverArt)||jimzzWallpaperSafe(song?.coverArt)||'';
+ jimzzWallpaperDraft=null;jimzzRenderWallpaperPreview();
+ if(!jimzzWallpaperCurrent&&song?.src){
+  const src=song.src;
+  fetch(src,{mode:'cors',cache:'force-cache'}).then(r=>{if(!r.ok)throw new Error('audio fetch failed');return r.blob();}).then(blob=>jimzzExtractAudioArtwork(new File([blob],String(song.path||'song.mp3').split('/').pop(),{type:blob.type||'audio/mpeg'}))).then(art=>{
+   if(art&&jimzzEditingPath===path&&!jimzzWallpaperCurrent){jimzzWallpaperCurrent=art;jimzzRenderWallpaperPreview();if(song)song.coverArt=art;}
+  }).catch(error=>console.warn('Detect cover art on edit:',error));
+ }
+}
+const jimzzWallpaperBaseOpen=openPersonalSongEditor;
+openPersonalSongEditor=function(path){jimzzWallpaperBaseOpen(path);jimzzWallpaperPrepareEditor(path);};
+const jimzzWallpaperBaseSearchButton=jimzzEnsureEditSearchButton;
+jimzzEnsureEditSearchButton=function(){jimzzWallpaperBaseSearchButton();jimzzEnsureWallpaperUI();};
+const jimzzWallpaperBaseSave=savePersonalSongDetails;
+savePersonalSongDetails=async function(){
+ const art=jimzzWallpaperSafe(jimzzWallpaperDraft===null?jimzzWallpaperCurrent:jimzzWallpaperDraft);
+ if(jimzzEditingPath){
+  const path=jimzzEditingPath,btn=document.querySelector('.music-edit-save');
+  const title=String(document.getElementById('musicEditTitle')?.value||'').trim();
+  const artist=String(document.getElementById('musicEditArtist')?.value||'').trim()||'Artis tidak diketahui';
+  const album=String(document.getElementById('musicEditAlbum')?.value||'').trim();
+  const lyrics=String(document.getElementById('musicEditLyrics')?.value||'');
+  if(!title){showToast('Nama lagu wajib diisi.','warning');return;}
+  if(btn){btn.disabled=true;btn.textContent='Menyimpan lagu…';}
+  try{
+   const fresh=await jimzzLoadMusicMeta(),old=fresh[path]||{},song=customMusicSongs.find(x=>x.path===path);
+   const record={...old,title,artist,album,lyrics,coverArt:art||old.coverArt||song?.coverArt||''};
+   const records={...fresh,[path]:record};
+   await accountApi('music-meta',{mode:'set',records});
+   const verify=await accountApi('music-meta'),saved=verify?.records?.[path];
+   if(!saved||saved.title!==title||saved.artist!==artist||saved.album!==album||saved.lyrics!==lyrics||saved.coverArt!==record.coverArt)throw new Error('Server belum mengonfirmasi semua data lagu dan wallpaper.');
+   jimzzMusicMeta=verify.records;
+   if(song){song.judul=title;song.artis=artist;song.album=album;song.lyrics=lyrics;song.coverArt=record.coverArt;}
+   closeMusicEditor();renderPlaylist();renderFullMusicList();updateFullMusicNowPlaying();if(song)jimzzSetSongWallpaper(song,record.coverArt);
+   jimzzWallpaperDraft=null;jimzzWallpaperCurrent=record.coverArt||'';
+   showToast('Detail dan wallpaper lagu tersimpan permanen.','success');
+  }catch(error){showToast(error?.message||'Gagal menyimpan lagu.','error');}
+  finally{if(btn){btn.disabled=false;btn.textContent='Simpan perubahan';}}
+  return;
+ }
+ if(pendingPersonalAudio){pendingPersonalAudio.coverArt=art||pendingPersonalAudio.coverArt||'';}
+ await jimzzWallpaperBaseSave();
+};
+const jimzzWallpaperDeleteBase=typeof jimzzOriginalDeletePersonalSong==='function'?jimzzOriginalDeletePersonalSong:deletePersonalSong;
+deletePersonalSong=async function(path){
+ // Delete only the audio object. Keep its metadata/wallpaper record as an account archive.
+ await jimzzWallpaperDeleteBase(path);
+};
+function jimzzRestoreAllSongWallpapers(){
+ const songs=allMusicSongs();
+ songs.forEach(song=>{const meta=jimzzMusicMeta[song.path]||{};const art=jimzzWallpaperSafe(meta.coverArt)||jimzzWallpaperSafe(song.coverArt);if(art)jimzzSetSongWallpaper(song,art);});
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ jimzzEnsureWallpaperUI();jimzzEnsureEditSearchButton();jimzzRestoreAllSongWallpapers();
+});
+</script>
 </body>
 </html>
 
