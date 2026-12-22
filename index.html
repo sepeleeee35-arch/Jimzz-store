@@ -6292,11 +6292,17 @@ function jimzzSetSongWallpaper(song,art){
  song.coverArt=safe;
  const apply=(el)=>{
   if(!el)return;
-  let img=el.querySelector(':scope > .jimzz-wallpaper-img');
+  el.style.backgroundImage='none';
   if(safe){
-   if(!img){img=document.createElement('img');img.className='jimzz-wallpaper-img';img.alt='Wallpaper lagu';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block';el.appendChild(img);}
-   img.src=safe;el.style.backgroundImage='none';el.textContent='';
-  }else if(img)img.remove();
+   const img=document.createElement('img');
+   img.className='jimzz-wallpaper-img';img.alt='Wallpaper lagu';
+   img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block';
+   img.src=safe;
+   el.replaceChildren(img);
+  }else{
+   el.replaceChildren();
+   el.textContent='♫';
+  }
  };
  const songs=allMusicSongs(),index=songs.indexOf(song);
  const list=document.getElementById('musicList');
