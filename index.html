@@ -6386,6 +6386,87 @@ document.addEventListener('DOMContentLoaded',()=>{
  jimzzEnsureWallpaperUI();jimzzEnsureEditSearchButton();jimzzRestoreAllSongWallpapers();
 });
 </script>
+
+<!-- JIMZZ_SYNCED_LYRICS_V1 -->
+<style id="jimzz-synced-lyrics-style">
+#jimzzNowPlayingLyrics.jimzz-synced-lines{white-space:normal;display:flex;flex-direction:column;gap:13px;max-height:42vh;overflow-y:auto;scroll-behavior:smooth;padding:18px 8px 28px;scroll-padding-block:40%}
+#jimzzNowPlayingLyrics .jimzz-lyric-line{display:block;text-align:center;font-size:17px;line-height:1.55;font-weight:650;color:rgba(255,255,255,.48);opacity:.72;transform:scale(.96);transform-origin:center;transition:font-size .28s ease,color .28s ease,opacity .28s ease,transform .28s ease;overflow-wrap:anywhere}
+#jimzzNowPlayingLyrics .jimzz-lyric-line.is-active{font-size:25px;color:#fff;opacity:1;transform:scale(1.02);font-weight:800}
+#jimzzNowPlayingLyrics .jimzz-lyric-line.is-past{color:rgba(255,255,255,.65);opacity:.85}
+</style>
+<script id="jimzz-synced-lyrics-runtime">
+(function(){
+ const el=()=>document.getElementById('jimzzNowPlayingLyrics');
+ let currentKey='',lines=[],active=-1,lastDuration=0;
+ function parseLyrics(raw,duration){
+  const rows=String(raw||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+  const timed=[];
+  const re=/\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
+  for(const row of rows){
+   const tags=[...row.matchAll(re)];
+   if(tags.length){
+    const text=row.replace(re,'').trim();
+    if(text)for(const m of tags){
+     const frac=m[3]?Number('0.'+m[3]):0;
+     timed.push({time:Number(m[1])*60+Number(m[2])+frac,text});
+    }
+   }
+  }
+  if(timed.length)return timed.sort((a,b)=>a.time-b.time);
+  const plain=rows.filter(x=>!/^\\[[a-z]+:/i.test(x));
+  if(!plain.length)return [];
+  const span=Number.isFinite(duration)&&duration>0?duration:plain.length*4;
+  return plain.map((text,i)=>({time:plain.length===1?0:i*span/plain.length,text}));
+ }
+ function currentSongKey(song){
+  return String(song?.path||song?.id||song?.judul||'')+'|'+String(song?.lyrics||'');
+ }
+ function render(){
+  const node=el(),song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
+  if(!node)return;
+  const raw=String(song?.lyrics||'').trim(),key=currentSongKey(song);
+  const duration=window.audio?.duration||document.getElementById('audioPlayer')?.duration||0;
+  if(key===currentKey&&Math.abs(duration-lastDuration)<1)return;
+  currentKey=key;lastDuration=duration;
+  lines=parseLyrics(raw,duration);node.classList.add('jimzz-synced-lines');node.replaceChildren();
+  if(!lines.length){node.textContent='Lirik belum ditambahkan untuk lagu ini.';return;}
+  lines.forEach((line,i)=>{
+   const row=document.createElement('div');row.className='jimzz-lyric-line';row.textContent=line.text;row.dataset.index=String(i);node.appendChild(row);
+  });
+  update();
+ }
+ function update(){
+  const node=el();if(!node||!lines.length)return;
+  const a=document.getElementById('audioPlayer'),time=Number(a?.currentTime||0);
+  let index=0;
+  for(let i=0;i<lines.length;i++){if(lines[i].time<=time+0.04)index=i;else break;}
+  if(index===active)return;
+  active=index;
+  node.querySelectorAll('.jimzz-lyric-line').forEach((row,i)=>{
+   row.classList.toggle('is-active',i===index);
+   row.classList.toggle('is-past',i<index);
+  });
+  const selected=node.querySelector('.jimzz-lyric-line.is-active');
+  if(selected&&node.getBoundingClientRect().height>0){
+   const top=selected.offsetTop-selected.offsetHeight*1.5;
+   if(Math.abs(node.scrollTop-top)>selected.offsetHeight*1.5)node.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+  }
+ }
+ const original=window.updateFullMusicNowPlaying;
+ if(typeof original==='function'){
+  window.updateFullMusicNowPlaying=function(){original.apply(this,arguments);currentKey='';active=-1;render();update();};
+ }
+ function bind(){
+  const a=document.getElementById('audioPlayer');if(!a||a.dataset.jimzzLyricsBound)return;
+  a.dataset.jimzzLyricsBound='1';
+  ['timeupdate','seeked','loadedmetadata','durationchange','play'].forEach(ev=>a.addEventListener(ev,()=>{if(ev==='loadedmetadata'||ev==='durationchange')render();update();}));
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();render();});
+ else {bind();render();}
+ setTimeout(bind,0);
+})();
+</script>
+
 </body>
 </html>
 
