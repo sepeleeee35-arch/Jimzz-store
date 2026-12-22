@@ -6448,8 +6448,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   const selected=node.querySelector('.jimzz-lyric-line.is-active');
   if(selected&&node.getBoundingClientRect().height>0){
-   const top=selected.offsetTop-selected.offsetHeight*1.5;
-   if(Math.abs(node.scrollTop-top)>selected.offsetHeight*1.5)node.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+   const nodeRect=node.getBoundingClientRect();
+   const lineRect=selected.getBoundingClientRect();
+   const top=node.scrollTop+(lineRect.top-nodeRect.top)-(node.clientHeight-lineRect.height)/2;
+   const maxTop=Math.max(0,node.scrollHeight-node.clientHeight);
+   const target=Math.min(maxTop,Math.max(0,top));
+   if(Math.abs(node.scrollTop-target)>4)node.scrollTo({top:target,behavior:'smooth'});
   }
  }
  const original=window.updateFullMusicNowPlaying;
