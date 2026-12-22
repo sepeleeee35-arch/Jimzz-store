@@ -7021,101 +7021,95 @@ closeNowPlaying = function() {
 
 
 <script id="jimzz-lyrics-suite-v1">
-/* Lyrics suite: preview, Indonesian translation, and account-scoped offline lyric cache.
-   Translation runs only after an explicit tap; original synchronized lyrics remain intact. */
+/* Full lyrics + Spotify-inspired translation toggle. Keep synced original lyrics intact. */
 (function(){
  const CACHE_KEY='jimzz_lyrics_offline_v1';
  const TRANSLATION_KEY='jimzz_lyrics_id_translation_v1';
- let translatedFor='';
- let translationBusy=false;
- let previewExpanded=false;
- const safeRead=(key)=>{try{return JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{return {};}};
- const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){console.warn('Lyrics cache storage:',e);return false;}};
- function ownerKey(){try{return String(typeof musicAccountKey==='function'?musicAccountKey():'guest')||'guest';}catch{return 'guest';}}
- function songKey(song){return [ownerKey(),song?.path||song?.id||song?.judul||'unknown',song?.artis||''].join('::');}
+ let busy=false,translated=false,currentKey='';
+ const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{return {};}};
+ const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){console.warn('Lyrics cache:',e);return false;}};
+ const owner=()=>{try{return String(typeof musicAccountKey==='function'?musicAccountKey():'guest')||'guest';}catch{return 'guest';}};
+ const songKey=s=>[owner(),s?.path||s?.id||s?.judul||'unknown',s?.artis||''].join('::');
  function getLyrics(song){
-  const original=String(song?.lyrics||'').trim();
-  const cache=safeRead(CACHE_KEY),key=songKey(song);
-  if(original){cache[key]={text:original,title:song?.judul||'',artist:song?.artis||'',savedAt:Date.now()};safeWrite(CACHE_KEY,cache);return original;}
+  const original=String(song?.lyrics||'').trim(),cache=read(CACHE_KEY),key=songKey(song);
+  if(original){cache[key]={text:original,title:song?.judul||'',artist:song?.artis||'',savedAt:Date.now()};write(CACHE_KEY,cache);return original;}
   return String(cache[key]?.text||'').trim();
  }
- function decodeHtml(value){const el=document.createElement('textarea');el.innerHTML=String(value||'');return el.value;}
- function splitChunks(text,max=430){
-  const lines=String(text).split(/\r?\n/),chunks=[];let current='';
-  for(const line of lines){const next=current?current+'\n'+line:line;if(next.length>max&&current){chunks.push(current);current=line;}else current=next;}
-  if(current)chunks.push(current);return chunks;
- }
- async function translateToIndonesian(text){
-  const chunks=splitChunks(text),out=[];
-  for(const chunk of chunks){
+ const decode=value=>{const el=document.createElement('textarea');el.innerHTML=String(value||'');return el.value;};
+ function split(text,max=430){const chunks=[];let part='';for(const line of String(text).split(/\r?\n/)){const next=part?part+'\n'+line:line;if(next.length>max&&part){chunks.push(part);part=line;}else part=next;}if(part)chunks.push(part);return chunks;}
+ async function translate(source){
+  const out=[];
+  for(const chunk of split(source)){
    const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(chunk)+'&langpair=auto|id';
-   const response=await fetch(url,{method:'GET',headers:{Accept:'application/json'}});
-   if(!response.ok)throw new Error('Layanan terjemahan tidak merespons (HTTP '+response.status+').');
-   const data=await response.json();
-   const translated=data?.responseData?.translatedText;
-   if(!translated)throw new Error('Terjemahan tidak tersedia untuk bagian lirik ini.');
-   out.push(decodeHtml(translated));
+   const response=await fetch(url,{headers:{Accept:'application/json'}});
+   if(!response.ok)throw new Error('Layanan terjemahan sedang tidak tersedia. Coba lagi nanti.');
+   const data=await response.json(),value=data?.responseData?.translatedText;
+   if(!value)throw new Error('Terjemahan tidak tersedia untuk lirik ini.');
+   out.push(decode(value));
   }
   return out.join('\n');
  }
- function ensureControls(){
-  const lyrics=document.getElementById('jimzzNowPlayingLyrics');
-  if(!lyrics||document.getElementById('jimzzLyricsTools'))return;
-  const tools=document.createElement('div');tools.id='jimzzLyricsTools';
-  tools.innerHTML='<div class="jimzz-lyrics-actions"><button type="button" id="jimzzLyricsPreviewBtn">Pratinjau lirik</button><button type="button" id="jimzzLyricsTranslateBtn">Terjemahkan ke Bahasa Indonesia</button><button type="button" id="jimzzLyricsOriginalBtn" hidden>Lirik asli</button></div><div id="jimzzLyricsTranslation" aria-live="polite" hidden></div><small id="jimzzLyricsOfflineStatus">Lirik tersimpan di perangkat saat tersedia.</small>';
-  lyrics.insertAdjacentElement('afterend',tools);
-  const style=document.createElement('style');style.textContent=`
-   #jimzzLyricsTools{width:100%;margin:12px 0 20px;text-align:left}
-   .jimzz-lyrics-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-   .jimzz-lyrics-actions button{border:1px solid rgba(0,255,136,.3);background:rgba(0,255,136,.08);color:#dfffee;border-radius:10px;padding:9px 11px;font-size:11px;font-weight:700;cursor:pointer}
-   .jimzz-lyrics-actions button:disabled{opacity:.55;cursor:wait}
-   #jimzzNowPlayingLyrics.jimzz-preview-collapsed{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap}
-   #jimzzLyricsTranslation{white-space:pre-wrap;line-height:1.9;color:#d9ffe9;padding:12px;border-left:2px solid #00ff88;background:rgba(0,255,136,.045);border-radius:0 10px 10px 0;margin:10px 0}
-   #jimzzLyricsOfflineStatus{display:block;color:#777;font-size:10px;margin-top:7px}
-  `;document.head.appendChild(style);
-  document.getElementById('jimzzLyricsPreviewBtn').addEventListener('click',()=>{
-   previewExpanded=!previewExpanded;lyrics.classList.toggle('jimzz-preview-collapsed',!previewExpanded);
-   document.getElementById('jimzzLyricsPreviewBtn').textContent=previewExpanded?'Tampilkan ringkas':'Pratinjau lirik';
-  });
-  document.getElementById('jimzzLyricsTranslateBtn').addEventListener('click',runTranslation);
-  document.getElementById('jimzzLyricsOriginalBtn').addEventListener('click',()=>{
-   document.getElementById('jimzzLyricsTranslation').hidden=true;
-   document.getElementById('jimzzLyricsOriginalBtn').hidden=true;
-   document.getElementById('jimzzLyricsTranslateBtn').hidden=false;
-  });
+ function setup(){
+  const section=document.querySelector('.jimzz-now-lyrics'),lyrics=document.getElementById('jimzzNowPlayingLyrics'),head=section?.querySelector('.jimzz-now-lyrics-head');
+  if(!section||!lyrics||!head)return null;
+  document.getElementById('jimzzLyricsTools')?.remove();
+  let button=document.getElementById('jimzzLyricsTranslateBtn');
+  if(!button){
+   button=document.createElement('button');button.id='jimzzLyricsTranslateBtn';button.type='button';
+   button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
+   head.appendChild(button);
+   button.addEventListener('click',toggle);
+  }
+  let panel=document.getElementById('jimzzLyricsTranslation');
+  if(!panel){panel=document.createElement('div');panel.id='jimzzLyricsTranslation';panel.className='jimzz-now-lyrics-content';panel.hidden=true;panel.setAttribute('aria-live','polite');lyrics.insertAdjacentElement('afterend',panel);}
+  if(!document.getElementById('jimzz-lyrics-spotify-style')){
+   const style=document.createElement('style');style.id='jimzz-lyrics-spotify-style';style.textContent=`
+    .jimzz-now-lyrics-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #jimzzLyricsTranslateBtn{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:8px 13px;background:rgba(255,255,255,.08);color:#f5fff8;font-size:11px;font-weight:700;letter-spacing:0;cursor:pointer;white-space:nowrap}
+    #jimzzLyricsTranslateBtn span:first-child{font-size:14px;color:#1ed760}
+    #jimzzLyricsTranslateBtn:disabled{opacity:.55;cursor:wait}
+    #jimzzLyricsTranslation{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:17px;color:#f4fff8;max-height:55vh;overflow-y:auto;padding:18px 8px 28px}
+    #jimzzNowPlayingLyrics.jimzz-synced-lines{max-height:55vh}
+    #jimzzLyricsTranslation[hidden]{display:none}
+   `;document.head.appendChild(style);
+  }
+  return {lyrics,panel,button};
  }
- async function runTranslation(){
+ async function toggle(){
   const song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
-  const source=getLyrics(song),key=songKey(song);
+  const source=getLyrics(song),key=songKey(song),ui=setup();
+  if(!ui)return;
   if(!source){showToast('Lirik lagu ini belum tersedia.','info');return;}
-  const cache=safeRead(TRANSLATION_KEY),button=document.getElementById('jimzzLyricsTranslateBtn');
-  const panel=document.getElementById('jimzzLyricsTranslation');
-  if(cache[key]?.text){panel.textContent=cache[key].text;panel.hidden=false;document.getElementById('jimzzLyricsOriginalBtn').hidden=false;button.hidden=true;return;}
-  if(translationBusy)return;translationBusy=true;button.disabled=true;button.textContent='Menerjemahkan…';
+  if(translated){translated=false;ui.panel.hidden=true;ui.lyrics.hidden=false;ui.button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';return;}
+  const cache=read(TRANSLATION_KEY);
+  if(cache[key]?.text){translated=true;ui.panel.textContent=cache[key].text;ui.lyrics.hidden=true;ui.panel.hidden=false;ui.button.innerHTML='<span aria-hidden="true">文</span><span>Lirik asli</span>';return;}
+  if(busy)return;
+  busy=true;ui.button.disabled=true;ui.button.innerHTML='<span aria-hidden="true">文</span><span>Menerjemahkan…</span>';
   try{
-   const result=await translateToIndonesian(source);
-   cache[key]={text:result,title:song?.judul||'',savedAt:Date.now()};safeWrite(TRANSLATION_KEY,cache);
-   panel.textContent=result;panel.hidden=false;document.getElementById('jimzzLyricsOriginalBtn').hidden=false;button.hidden=true;
-   showToast('Terjemahan Bahasa Indonesia selesai dan disimpan untuk offline.','success');
-  }catch(error){console.warn('Lyrics translation:',error);showToast(error?.message||'Terjemahan gagal. Coba lagi nanti.','warning');}
-  finally{translationBusy=false;button.disabled=false;button.textContent='Terjemahkan ke Bahasa Indonesia';}
+   const result=await translate(source);
+   const latest=read(TRANSLATION_KEY);latest[key]={text:result,title:song?.judul||'',artist:song?.artis||'',savedAt:Date.now()};write(TRANSLATION_KEY,latest);
+   translated=true;ui.panel.textContent=result;ui.lyrics.hidden=true;ui.panel.hidden=false;
+   ui.button.innerHTML='<span aria-hidden="true">文</span><span>Lirik asli</span>';
+   showToast('Terjemahan Bahasa Indonesia tersimpan di perangkat.','success');
+  }catch(error){console.warn('Lyrics translation:',error);showToast(error?.message||'Terjemahan gagal. Coba lagi.', 'warning');}
+  finally{busy=false;ui.button.disabled=false;if(!translated)ui.button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';}
  }
- const baseUpdateLyricsSuite=updateFullMusicNowPlaying;
+ const previousUpdate=updateFullMusicNowPlaying;
  updateFullMusicNowPlaying=function(){
-  baseUpdateLyricsSuite.apply(this,arguments);
-  ensureControls();
-  const song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
-  const lyrics=document.getElementById('jimzzNowPlayingLyrics');
-  const status=document.getElementById('jimzzLyricsOfflineStatus');
-  if(!lyrics)return;
+  previousUpdate.apply(this,arguments);
+  const ui=setup(),song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
+  if(!ui)return;
+  currentKey=songKey(song);translated=false;
   const text=getLyrics(song);
-  if(!String(song?.lyrics||'').trim()&&text){lyrics.textContent=text;if(status)status.textContent='Lirik dimuat dari penyimpanan offline perangkat.';}
-  else if(status)status.textContent=text?'Lirik tersimpan di perangkat untuk dibaca offline.':'Lirik belum tersedia untuk lagu ini.';
-  lyrics.classList.remove('jimzz-preview-collapsed');previewExpanded=false;
-  const preview=document.getElementById('jimzzLyricsPreviewBtn');if(preview)preview.textContent='Pratinjau lirik';
-  const panel=document.getElementById('jimzzLyricsTranslation'),original=document.getElementById('jimzzLyricsOriginalBtn'),translate=document.getElementById('jimzzLyricsTranslateBtn');
-  if(panel)panel.hidden=true;if(original)original.hidden=true;if(translate){translate.hidden=false;translate.disabled=false;translate.textContent='Terjemahkan ke Bahasa Indonesia';}
+  if(!String(song?.lyrics||'').trim()&&text){
+   ui.lyrics.textContent=text;
+  }
+  ui.lyrics.hidden=false;ui.panel.hidden=true;ui.panel.textContent='';
+  ui.button.disabled=false;ui.button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
  };
+ const originalOpen=openNowPlaying;
+ openNowPlaying=function(){originalOpen.apply(this,arguments);updateFullMusicNowPlaying();};
+ document.addEventListener('DOMContentLoaded',()=>{setup();});
 })();
 </script>
 
