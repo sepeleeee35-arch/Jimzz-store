@@ -6333,76 +6333,70 @@ document.addEventListener('DOMContentLoaded',()=>{
 <script id="jimzz-synced-lyrics-runtime">
 (function(){
  const el=()=>document.getElementById('jimzzNowPlayingLyrics');
- let currentKey='',lines=[],active=-1,lastDuration=0;
+ let currentKey='',lines=[],active=-1,lastDuration=0,manualScrolling=false,manualTimer=null,programmaticScroll=false,programmaticTimer=null;
  function parseLyrics(raw,duration){
-  const rows=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const timed=[];
+  const rows=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),timed=[];
   const re=/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
   for(const row of rows){
    const tags=[...row.matchAll(re)];
-   if(tags.length){
-    const text=row.replace(re,'').trim();
-    if(text)for(const m of tags){
-     const frac=m[3]?Number('0.'+m[3]):0;
-     timed.push({time:Number(m[1])*60+Number(m[2])+frac,text});
-    }
-   }
+   if(tags.length){const text=row.replace(re,'').trim();if(text)for(const m of tags){const frac=m[3]?Number('0.'+m[3]):0;timed.push({time:Number(m[1])*60+Number(m[2])+frac,text});}}
   }
   if(timed.length)return timed.sort((a,b)=>a.time-b.time);
-  const plain=rows.filter(x=>!/^\[[a-z]+:/i.test(x));
+  const plain=rows.filter(x=>!/^[\[<]?[a-z]+:/i.test(x));
   if(!plain.length)return [];
   const span=Number.isFinite(duration)&&duration>0?duration:plain.length*4;
   return plain.map((text,i)=>({time:plain.length===1?0:i*span/plain.length,text}));
  }
- function currentSongKey(song){
-  return String(song?.path||song?.id||song?.judul||'')+'|'+String(song?.lyrics||'');
+ function currentSongKey(song){return String(song?.path||song?.id||song?.judul||'')+'|'+String(song?.lyrics||'');}
+ function centerActive(){
+  const node=el(),selected=node?.querySelector('.jimzz-lyric-line.is-active');
+  if(!node||!selected||node.hidden||node.getBoundingClientRect().height===0)return;
+  const nr=node.getBoundingClientRect(),lr=selected.getBoundingClientRect();
+  const top=node.scrollTop+(lr.top-nr.top)-(node.clientHeight-lr.height)/2;
+  const max=Math.max(0,node.scrollHeight-node.clientHeight),target=Math.min(max,Math.max(0,top));
+  programmaticScroll=true;clearTimeout(programmaticTimer);
+  node.scrollTo({top:target,behavior:'smooth'});
+  programmaticTimer=setTimeout(()=>{programmaticScroll=false;},850);
  }
  function render(){
   const node=el(),song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
   if(!node)return;
-  const raw=String(song?.lyrics||'').trim(),key=currentSongKey(song);
-  const duration=window.audio?.duration||document.getElementById('audioPlayer')?.duration||0;
+  const raw=String(song?.lyrics||'').trim(),key=currentSongKey(song),duration=window.audio?.duration||document.getElementById('audioPlayer')?.duration||0;
   if(key===currentKey&&Math.abs(duration-lastDuration)<1)return;
-  currentKey=key;lastDuration=duration;
-  lines=parseLyrics(raw,duration);active=-1;node.classList.add('jimzz-synced-lines');node.replaceChildren();
+  currentKey=key;lastDuration=duration;lines=parseLyrics(raw,duration);active=-1;node.classList.add('jimzz-synced-lines');node.replaceChildren();
   if(!lines.length){node.textContent='Lirik belum ditambahkan untuk lagu ini.';return;}
-  lines.forEach((line,i)=>{
-   const row=document.createElement('div');row.className='jimzz-lyric-line';row.textContent=line.text;row.dataset.index=String(i);node.appendChild(row);
-  });
+  lines.forEach((line,i)=>{const row=document.createElement('div');row.className='jimzz-lyric-line';row.textContent=line.text;row.dataset.index=String(i);node.appendChild(row);});
   update();
  }
  function update(){
   const node=el();if(!node||!lines.length)return;
-  const a=document.getElementById('audioPlayer'),time=Number(a?.currentTime||0);
-  let index=0;
+  const a=document.getElementById('audioPlayer'),time=Number(a?.currentTime||0);let index=0;
   for(let i=0;i<lines.length;i++){if(lines[i].time<=time+0.04)index=i;else break;}
-  if(index===active)return;
-  active=index;
-  node.querySelectorAll('.jimzz-lyric-line').forEach((row,i)=>{
-   row.classList.toggle('is-active',i===index);
-   row.classList.toggle('is-past',i<index);
-  });
-  const selected=node.querySelector('.jimzz-lyric-line.is-active');
-  if(selected&&node.getBoundingClientRect().height>0){
-   const nodeRect=node.getBoundingClientRect();
-   const lineRect=selected.getBoundingClientRect();
-   const top=node.scrollTop+(lineRect.top-nodeRect.top)-(node.clientHeight-lineRect.height)/2;
-   const maxTop=Math.max(0,node.scrollHeight-node.clientHeight);
-   const target=Math.min(maxTop,Math.max(0,top));
-   if(Math.abs(node.scrollTop-target)>4)node.scrollTo({top:target,behavior:'smooth'});
+  if(index!==active){
+   active=index;
+   node.querySelectorAll('.jimzz-lyric-line').forEach((row,i)=>{row.classList.toggle('is-active',i===index);row.classList.toggle('is-past',i<index);});
+   if(!manualScrolling)centerActive();
+  }
+ }
+ function bind(){
+  const a=document.getElementById('audioPlayer');
+  if(a&&!a.dataset.jimzzLyricsBound){a.dataset.jimzzLyricsBound='1';['timeupdate','seeked','loadedmetadata','durationchange','play'].forEach(ev=>a.addEventListener(ev,()=>{if(ev==='loadedmetadata'||ev==='durationchange')render();update();}));}
+  const node=el();
+  if(node&&!node.dataset.jimzzLyricsScrollBound){
+   node.dataset.jimzzLyricsScrollBound='1';
+   node.addEventListener('scroll',()=>{
+    if(programmaticScroll)return;
+    manualScrolling=true;clearTimeout(manualTimer);
+    manualTimer=setTimeout(()=>{manualScrolling=false;centerActive();},4200);
+   },{passive:true});
+   node.addEventListener('wheel',()=>{manualScrolling=true;clearTimeout(manualTimer);manualTimer=setTimeout(()=>{manualScrolling=false;centerActive();},4200);},{passive:true});
+   node.addEventListener('touchstart',()=>{manualScrolling=true;clearTimeout(manualTimer);},{passive:true});
+   node.addEventListener('touchend',()=>{clearTimeout(manualTimer);manualTimer=setTimeout(()=>{manualScrolling=false;centerActive();},4200);},{passive:true});
   }
  }
  const original=window.updateFullMusicNowPlaying;
- if(typeof original==='function'){
-  window.updateFullMusicNowPlaying=function(){original.apply(this,arguments);currentKey='';active=-1;render();update();};
- }
- function bind(){
-  const a=document.getElementById('audioPlayer');if(!a||a.dataset.jimzzLyricsBound)return;
-  a.dataset.jimzzLyricsBound='1';
-  ['timeupdate','seeked','loadedmetadata','durationchange','play'].forEach(ev=>a.addEventListener(ev,()=>{if(ev==='loadedmetadata'||ev==='durationchange')render();update();}));
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();render();});
- else {bind();render();}
+ if(typeof original==='function'){window.updateFullMusicNowPlaying=function(){original.apply(this,arguments);currentKey='';active=-1;render();update();};}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();render();});else{bind();render();}
  setTimeout(bind,0);
 })();
 </script>
@@ -7021,11 +7015,11 @@ closeNowPlaying = function() {
 
 
 <script id="jimzz-lyrics-suite-v1">
-/* Full lyrics + Spotify-inspired translation toggle. Keep synced original lyrics intact. */
+/* Full lyrics + reliable Indonesian translation toggle. */
 (function(){
  const CACHE_KEY='jimzz_lyrics_offline_v1';
  const TRANSLATION_KEY='jimzz_lyrics_id_translation_v1';
- let busy=false,translated=false,currentKey='';
+ let busy=false,translated=false;
  const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{return {};}};
  const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){console.warn('Lyrics cache:',e);return false;}};
  const owner=()=>{try{return String(typeof musicAccountKey==='function'?musicAccountKey():'guest')||'guest';}catch{return 'guest';}};
@@ -7036,35 +7030,61 @@ closeNowPlaying = function() {
   return String(cache[key]?.text||'').trim();
  }
  const decode=value=>{const el=document.createElement('textarea');el.innerHTML=String(value||'');return el.value;};
- function split(text,max=430){const chunks=[];let part='';for(const line of String(text).split(/\r?\n/)){const next=part?part+'\n'+line:line;if(next.length>max&&part){chunks.push(part);part=line;}else part=next;}if(part)chunks.push(part);return chunks;}
- async function translate(source){
-  const out=[];
-  for(const chunk of split(source)){
-   const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(chunk)+'&langpair=auto|id';
-   const response=await fetch(url,{headers:{Accept:'application/json'}});
-   if(!response.ok)throw new Error('Layanan terjemahan sedang tidak tersedia. Coba lagi nanti.');
-   const data=await response.json(),value=data?.responseData?.translatedText;
-   if(!value)throw new Error('Terjemahan tidak tersedia untuk lirik ini.');
-   out.push(decode(value));
+ function split(text,max=850){
+  const chunks=[];let part='';
+  for(const line of String(text).split(/\r?\n/)){
+   let remaining=line;
+   while(remaining.length>max){
+    const cut=remaining.lastIndexOf(' ',max);
+    const size=cut>max*.55?cut:max;
+    const piece=remaining.slice(0,size);
+    const next=part?part+'\n'+piece:piece;
+    if(next.length>max&&part){chunks.push(part);part=piece;}else part=next;
+    remaining=remaining.slice(size).trimStart();
+   }
+   const next=part?part+'\n'+remaining:remaining;
+   if(next.length>max&&part){chunks.push(part);part=remaining;}else part=next;
   }
+  if(part)chunks.push(part);
+  return chunks;
+ }
+ async function translateChunk(chunk){
+  const google='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(chunk);
+  try{
+   const response=await fetch(google,{headers:{Accept:'application/json'}});
+   if(!response.ok)throw new Error('Google Translate HTTP '+response.status);
+   const data=await response.json();
+   const result=Array.isArray(data?.[0])?data[0].map(x=>x?.[0]||'').join(''): '';
+   if(result.trim())return result;
+  }catch(error){console.warn('Google translation unavailable:',error);}
+  const fallback='https://api.mymemory.translated.net/get?q='+encodeURIComponent(chunk)+'&langpair=auto|id';
+  const response=await fetch(fallback,{headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('Layanan terjemahan sedang tidak tersedia. Coba lagi nanti.');
+  const data=await response.json(),value=data?.responseData?.translatedText;
+  if(!value)throw new Error(data?.responseDetails||'Terjemahan tidak tersedia untuk lirik ini.');
+  return decode(value);
+ }
+ async function translate(source){
+  const chunks=split(source),out=[];
+  for(const chunk of chunks)out.push(await translateChunk(chunk));
   return out.join('\n');
  }
  function setup(){
   const section=document.querySelector('.jimzz-now-lyrics'),lyrics=document.getElementById('jimzzNowPlayingLyrics'),head=section?.querySelector('.jimzz-now-lyrics-head');
   if(!section||!lyrics||!head)return null;
   document.getElementById('jimzzLyricsTools')?.remove();
+  head.querySelector('#jimzzNowPlayingLyricsTrack')?.remove();
   let button=document.getElementById('jimzzLyricsTranslateBtn');
   if(!button){
    button=document.createElement('button');button.id='jimzzLyricsTranslateBtn';button.type='button';
-   button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
-   head.appendChild(button);
-   button.addEventListener('click',toggle);
+   head.appendChild(button);button.addEventListener('click',toggle);
   }
   let panel=document.getElementById('jimzzLyricsTranslation');
   if(!panel){panel=document.createElement('div');panel.id='jimzzLyricsTranslation';panel.className='jimzz-now-lyrics-content';panel.hidden=true;panel.setAttribute('aria-live','polite');lyrics.insertAdjacentElement('afterend',panel);}
   if(!document.getElementById('jimzz-lyrics-spotify-style')){
    const style=document.createElement('style');style.id='jimzz-lyrics-spotify-style';style.textContent=`
     .jimzz-now-lyrics-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .jimzz-now-lyrics-head small,#jimzzNowPlayingLyricsTrack{display:none!important}
     #jimzzLyricsTranslateBtn{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:8px 13px;background:rgba(255,255,255,.08);color:#f5fff8;font-size:11px;font-weight:700;letter-spacing:0;cursor:pointer;white-space:nowrap}
     #jimzzLyricsTranslateBtn span:first-child{font-size:14px;color:#1ed760}
     #jimzzLyricsTranslateBtn:disabled{opacity:.55;cursor:wait}
@@ -7073,6 +7093,8 @@ closeNowPlaying = function() {
     #jimzzLyricsTranslation[hidden]{display:none}
    `;document.head.appendChild(style);
   }
+  if(!button.dataset.bound){button.dataset.bound='1';button.addEventListener('click',toggle);}
+  if(!button.innerHTML)button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
   return {lyrics,panel,button};
  }
  async function toggle(){
@@ -7090,7 +7112,7 @@ closeNowPlaying = function() {
    const latest=read(TRANSLATION_KEY);latest[key]={text:result,title:song?.judul||'',artist:song?.artis||'',savedAt:Date.now()};write(TRANSLATION_KEY,latest);
    translated=true;ui.panel.textContent=result;ui.lyrics.hidden=true;ui.panel.hidden=false;
    ui.button.innerHTML='<span aria-hidden="true">文</span><span>Lirik asli</span>';
-   showToast('Terjemahan Bahasa Indonesia tersimpan di perangkat.','success');
+   showToast('Terjemahan Bahasa Indonesia selesai.','success');
   }catch(error){console.warn('Lyrics translation:',error);showToast(error?.message||'Terjemahan gagal. Coba lagi.', 'warning');}
   finally{busy=false;ui.button.disabled=false;if(!translated)ui.button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';}
  }
@@ -7099,11 +7121,9 @@ closeNowPlaying = function() {
   previousUpdate.apply(this,arguments);
   const ui=setup(),song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
   if(!ui)return;
-  currentKey=songKey(song);translated=false;
+  translated=false;
   const text=getLyrics(song);
-  if(!String(song?.lyrics||'').trim()&&text){
-   ui.lyrics.textContent=text;
-  }
+  if(!String(song?.lyrics||'').trim()&&text)ui.lyrics.textContent=text;
   ui.lyrics.hidden=false;ui.panel.hidden=true;ui.panel.textContent='';
   ui.button.disabled=false;ui.button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
  };
