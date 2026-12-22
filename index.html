@@ -6479,3 +6479,199 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
 });
 </script>
+
+
+<script id="jimzz-edit-metadata-search-and-permanent-save">
+/* Explicit metadata search for an existing personal song. Saved account data
+   stays authoritative when the editor opens; searching only runs on button tap. */
+let jimzzEditSearchToken = 0;
+function jimzzEnsureEditSearchButton() {
+  const status = document.getElementById('jimzzMp3DetectStatus');
+  if (!status || document.getElementById('jimzzSearchSongData')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'jimzzSearchSongData';
+  button.className = 'music-edit-search-data';
+  button.textContent = 'Cari data lagu';
+  button.style.cssText = 'width:100%;margin:10px 0;padding:12px 16px;border:1px solid rgba(0,255,136,.35);border-radius:12px;background:rgba(0,255,136,.10);color:inherit;font-weight:700;cursor:pointer';
+  status.parentNode.insertBefore(button, status);
+  button.addEventListener('click', jimzzSearchCurrentSongData);
+}
+async function jimzzSearchCurrentSongData() {
+  const path = jimzzEditingPath;
+  if (!path) return;
+  const song = customMusicSongs.find(item => item.path === path);
+  if (!song) return;
+  const token = ++jimzzEditSearchToken;
+  const button = document.getElementById('jimzzSearchSongData');
+  const status = document.getElementById('jimzzMp3DetectStatus');
+  const fields = {
+    title: document.getElementById('musicEditTitle'),
+    artist: document.getElementById('musicEditArtist'),
+    album: document.getElementById('musicEditAlbum'),
+    lyrics: document.getElementById('musicEditLyrics')
+  };
+  const originalLabel = button?.textContent || 'Cari data lagu';
+  if (button) { button.disabled = true; button.textContent = 'Mencari data lagu…'; }
+  if (status) status.textContent = 'Membaca tag yang tertanam di file audio…';
+  try {
+    let embedded = {};
+    if (song.src) {
+      const response = await fetch(song.src, { mode: 'cors', cache: 'force-cache' });
+      if (!response.ok) throw new Error('File audio tidak bisa dibaca (HTTP ' + response.status + ').');
+      const blob = await response.blob();
+      if (blob.size > 200 * 1024 * 1024) throw new Error('File audio lebih dari 200 MB, pencarian otomatis dibatasi.');
+      const filename = String(song.path || song.judul || 'audio-file').split('/').pop() || 'audio-file';
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      embedded = await jimzzReadAudioTags(file);
+    }
+    if (token !== jimzzEditSearchToken || jimzzEditingPath !== path) return;
+
+    /* Search the public music catalog using the best available title/artist.
+       Catalog results never erase fields when the service has no match. */
+    const currentTitle = String(fields.title?.value || song.judul || '').trim();
+    const currentArtist = String(fields.artist?.value || song.artis || '').trim();
+    let catalog = null;
+    const term = [embedded.title || currentTitle, embedded.artist || currentArtist].filter(Boolean).join(' ');
+    if (term) {
+      try {
+        const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=5&term=' + encodeURIComponent(term);
+        const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
+        if (response.ok) {
+          const data = await response.json();
+          const results = Array.isArray(data.results) ? data.results : [];
+          const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const targetTitle = normalize(embedded.title || currentTitle);
+          const targetArtist = normalize(embedded.artist || currentArtist);
+          catalog = results.find(item =>
+            (!targetTitle || normalize(item.trackName).includes(targetTitle) || targetTitle.includes(normalize(item.trackName))) &&
+            (!targetArtist || normalize(item.artistName).includes(targetArtist) || targetArtist.includes(normalize(item.artistName)))
+          ) || results[0] || null;
+        }
+      } catch (error) { console.warn('Music catalog lookup unavailable:', error); }
+    }
+    if (token !== jimzzEditSearchToken || jimzzEditingPath !== path) return;
+
+    const result = {
+      title: embedded.title || catalog?.trackName || '',
+      artist: embedded.artist || catalog?.artistName || '',
+      album: embedded.album || catalog?.collectionName || '',
+      lyrics: embedded.lyrics || ''
+    };
+    let count = 0;
+    for (const key of Object.keys(result)) {
+      if (result[key] && fields[key]) { fields[key].value = result[key]; count++; }
+    }
+    if (status) status.textContent = count
+      ? 'Data ditemukan: ' + count + '/4 bagian terisi. Periksa hasilnya lalu tekan Simpan perubahan.'
+      : 'Data tidak ditemukan di file atau katalog. Data yang sudah tersimpan tetap dipertahankan; kamu bisa mengedit manual.';
+    if (count) showToast('Data lagu berhasil ditemukan. Tekan Simpan perubahan agar tersimpan permanen.', 'success');
+  } catch (error) {
+    if (status) status.textContent = 'Pencarian gagal: ' + (error?.message || 'file tidak dapat dibaca') + '. Data tersimpan tidak dihapus.';
+    showToast('Gagal mencari data lagu. Data lama tetap aman.', 'warning');
+  } finally {
+    if (token === jimzzEditSearchToken && button) { button.disabled = false; button.textContent = originalLabel; }
+  }
+}
+
+/* Open editor from a fresh server read and always populate every field from
+   saved values, including intentionally empty values, before any lookup. */
+openPersonalSongEditor = async function(path) {
+  const song = customMusicSongs.find(item => item.path === path);
+  if (!song) return;
+  jimzzEditSearchToken++;
+  jimzzEditingPath = path;
+  pendingPersonalAudio = null;
+  document.getElementById('musicEditModal')?.classList.add('show');
+  const status = document.getElementById('jimzzMp3DetectStatus');
+  const button = document.querySelector('.music-edit-save');
+  const heading = document.querySelector('#musicEditModal h3');
+  if (heading) heading.textContent = '✦ Edit detail lagu';
+  if (button) { button.disabled = false; button.textContent = 'Simpan perubahan'; }
+  if (status) status.textContent = 'Memuat data lagu yang tersimpan…';
+  try {
+    await jimzzLoadMusicMeta();
+  } catch (error) {
+    console.warn('Load saved song metadata:', error);
+    if (status) status.textContent = 'Server tidak bisa dimuat. Data lokal yang tersedia tetap ditampilkan.';
+  }
+  if (jimzzEditingPath !== path) return;
+  const meta = jimzzMusicMeta[path] || {};
+  const setField = (id, key, fallback) => {
+    const field = document.getElementById(id);
+    if (!field) return;
+    field.value = Object.prototype.hasOwnProperty.call(meta, key)
+      ? String(meta[key] ?? '')
+      : String(fallback ?? '');
+  };
+  setField('musicEditTitle', 'title', song.judul);
+  setField('musicEditArtist', 'artist', song.artis);
+  setField('musicEditAlbum', 'album', song.album);
+  setField('musicEditLyrics', 'lyrics', song.lyrics);
+  if (status) status.textContent = 'Data tersimpan dimuat. Tekan “Cari data lagu” bila ingin membaca tag audio dan mencari data katalog.';
+  jimzzEnsureEditSearchButton();
+};
+
+/* Save via read-merge-write-readback so previous records are preserved and a
+   success notice is shown only after the server confirms the exact values. */
+savePersonalSongDetails = async function() {
+  const title = String(document.getElementById('musicEditTitle')?.value || '').trim();
+  const artist = String(document.getElementById('musicEditArtist')?.value || '').trim() || 'Artis tidak diketahui';
+  const album = String(document.getElementById('musicEditAlbum')?.value || '').trim();
+  const lyrics = String(document.getElementById('musicEditLyrics')?.value || '');
+  if (!title) { showToast('Nama lagu wajib diisi.', 'warning'); return; }
+  const btn = document.querySelector('.music-edit-save');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan permanen…'; }
+  try {
+    if (jimzzEditingPath) {
+      const path = jimzzEditingPath;
+      const fresh = await jimzzLoadMusicMeta();
+      const previous = fresh[path] || {};
+      const record = { ...previous, title, artist, album, lyrics };
+      const records = { ...fresh, [path]: record };
+      await accountApi('music-meta', { mode: 'set', records });
+      const verify = await accountApi('music-meta');
+      const saved = verify?.records?.[path];
+      if (!saved || saved.title !== title || saved.artist !== artist || saved.album !== album || saved.lyrics !== lyrics) {
+        throw new Error('Server belum mengonfirmasi penyimpanan. Perubahan belum dianggap tersimpan.');
+      }
+      jimzzMusicMeta = verify.records;
+      const song = customMusicSongs.find(item => item.path === path);
+      if (song) { song.judul = saved.title; song.artis = saved.artist; song.album = saved.album; song.lyrics = saved.lyrics; }
+      closeMusicEditor();
+      renderPlaylist(); renderFullMusicList(); updateFullMusicNowPlaying(); updateUI();
+      showToast('Perubahan detail lagu tersimpan permanen di akunmu.', 'success');
+      return;
+    }
+    if (!pendingPersonalAudio?.file) return;
+    const p = pendingPersonalAudio, file = p.file, input = p.input, hash = p.hash;
+    const ext = (file.name.match(/\.[^.]+$/) || ['.mp3'])[0];
+    const clean = value => String(value).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+    const storedName = clean(title) + '__by__' + clean(artist) + ext;
+    const init = await accountApi('music-upload-init', { name: storedName, mime: file.type, size: file.size });
+    const uploaded = await fetch(init.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type, 'x-upsert': 'false' }, body: file });
+    if (!uploaded.ok) throw new Error('Upload audio gagal (HTTP ' + uploaded.status + ').');
+    const fresh = await jimzzLoadMusicMeta();
+    const records = { ...fresh, [init.path]: { hash, title, artist, album, lyrics } };
+    await accountApi('music-meta', { mode: 'set', records });
+    const verify = await accountApi('music-meta');
+    const saved = verify?.records?.[init.path];
+    if (!saved || saved.title !== title || saved.artist !== artist || saved.album !== album || saved.lyrics !== lyrics) {
+      throw new Error('Server belum mengonfirmasi data lagu baru tersimpan.');
+    }
+    jimzzMusicMeta = verify.records;
+    pendingPersonalAudio = null;
+    if (input) input.value = '';
+    closeMusicEditor();
+    await loadCustomMusic();
+    showToast('Lagu dan detailnya tersimpan permanen di akunmu.', 'success');
+  } catch (error) {
+    showToast(error?.message || 'Gagal menyimpan data lagu.', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = jimzzEditingPath ? 'Simpan perubahan' : 'Simpan lagu'; }
+  }
+};
+const jimzzCloseSearchEditorBase = closeMusicEditor;
+closeMusicEditor = function() { jimzzEditSearchToken++; jimzzCloseSearchEditorBase(); };
+document.addEventListener('DOMContentLoaded', jimzzEnsureEditSearchButton);
+</script>
