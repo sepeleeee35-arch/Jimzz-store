@@ -7016,3 +7016,65 @@ savePersonalSongDetails = async function() {
   }
 };
 </script>
+
+
+<script id="jimzz-unified-add-edit-and-media-navigation">
+<!-- JIMZZ_UNIFIED_ADD_EDIT_AND_MEDIA_NOTIFICATION_NAV_V1 -->
+/* Tambah lagu uses the exact same editor controls as Edit lagu. */
+const jimzzUploadBeforeUnifiedEditor = uploadPersonalSong;
+uploadPersonalSong = async function(input) {
+  jimzzManualCoverDraft = null;
+  jimzzManualCoverPreview = '';
+  jimzzWallpaperDraft = null;
+  jimzzWallpaperCurrent = '';
+  await jimzzUploadBeforeUnifiedEditor(input);
+  if (!pendingPersonalAudio?.file) return;
+  const modal = document.getElementById('musicEditModal');
+  const heading = modal?.querySelector('h3');
+  const save = modal?.querySelector('.music-edit-save');
+  if (heading) heading.textContent = '✦ Tambah detail lagu';
+  if (save) { save.disabled = false; save.textContent = 'Simpan lagu'; }
+  /* Ensure both shared editor modules exist before the user sees the form. */
+  jimzzEnsureEditSearchButton();
+  jimzzEnsureWallpaperUI();
+  jimzzEnsureCoverEditor();
+  jimzzWallpaperCurrent = '';
+  jimzzWallpaperDraft = null;
+  jimzzRenderWallpaperPreview();
+  jimzzManualCoverPreview = jimzzSafeCoverArt(pendingPersonalAudio.coverArt) || '';
+  jimzzRenderManualCoverPreview();
+  const status = document.getElementById('jimzzMp3DetectStatus');
+  if (status) status.textContent = 'Periksa data lagu, cover, dan lirik. Semua bisa diedit sebelum disimpan.';
+};
+
+/* Chrome/Android owns the system media notification. When its notification
+   brings this tab back to the foreground, open the currently playing screen. */
+function jimzzOpenNowPlayingFromMediaResume() {
+  if (document.hidden || !audio || audio.paused || !getCurrentMusicSong()) return;
+  const overlay = document.getElementById('jimzzNowPlayingOverlay');
+  if (!overlay?.classList.contains('show')) openNowPlaying();
+}
+document.addEventListener('visibilitychange', jimzzOpenNowPlayingFromMediaResume);
+window.addEventListener('focus', jimzzOpenNowPlayingFromMediaResume);
+window.addEventListener('pageshow', () => {
+  if (location.hash === '#now-playing') {
+    setTimeout(() => {
+      if (getCurrentMusicSong()) openNowPlaying();
+    }, 1200);
+  }
+});
+const jimzzPlayWithDeepLink = playSong;
+playSong = function(index) {
+  const result = jimzzPlayWithDeepLink.apply(this, arguments);
+  try { history.replaceState(null, '', location.pathname + location.search + '#now-playing'); } catch {}
+  return result;
+};
+const jimzzCloseWithDeepLink = closeNowPlaying;
+closeNowPlaying = function() {
+  jimzzCloseWithDeepLink.apply(this, arguments);
+  if (location.hash === '#now-playing') {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  }
+};
+</script>
+
