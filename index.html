@@ -6292,6 +6292,8 @@ function jimzzRenderWallpaperPreview(){
  preview.innerHTML='';
  if(art){const img=document.createElement('img');img.src=art;img.alt='Wallpaper lagu';preview.appendChild(img);}
  else preview.textContent='Cover art lagu akan muncul di sini';
+ /* The wallpaper picker is the single cover editor; keep the save path in sync. */
+ if(jimzzWallpaperDraft!==null){jimzzManualCoverDraft=art;jimzzManualCoverPreview=art;jimzzRenderManualCoverPreview?.();}
 }
 function jimzzSetSongWallpaper(song,art){
  const safe=jimzzWallpaperSafe(art);if(!song)return;
@@ -7049,6 +7051,11 @@ uploadPersonalSong = async function(input) {
 
 /* Chrome/Android owns the system media notification. When its notification
    brings this tab back to the foreground, open the currently playing screen. */
+/* Remove the redundant legacy cover picker: Wallpaper lagu is the only cover UI. */
+jimzzEnsureCoverEditor = function(){
+  document.getElementById('jimzzManualCoverTools')?.remove();
+};
+document.getElementById('jimzzManualCoverTools')?.remove();
 function jimzzOpenNowPlayingFromMediaResume() {
   if (document.hidden || !audio || audio.paused || !getCurrentMusicSong()) return;
   const overlay = document.getElementById('jimzzNowPlayingOverlay');
