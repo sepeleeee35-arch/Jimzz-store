@@ -6615,40 +6615,66 @@ async function jimzzSearchCurrentSongData() {
 
 /* Open editor from a fresh server read and always populate every field from
    saved values, including intentionally empty values, before any lookup. */
-openPersonalSongEditor = async function(path) {
+openPersonalSongEditor = function(path) {
   const song = customMusicSongs.find(item => item.path === path);
   if (!song) return;
   jimzzEditSearchToken++;
   jimzzEditingPath = path;
   pendingPersonalAudio = null;
-  document.getElementById('musicEditModal')?.classList.add('show');
+  const modal = document.getElementById('musicEditModal');
   const status = document.getElementById('jimzzMp3DetectStatus');
   const button = document.querySelector('.music-edit-save');
   const heading = document.querySelector('#musicEditModal h3');
-  if (heading) heading.textContent = '✦ Edit detail lagu';
-  if (button) { button.disabled = false; button.textContent = 'Simpan perubahan'; }
-  if (status) status.textContent = 'Memuat data lagu yang tersimpan…';
-  try {
-    await jimzzLoadMusicMeta();
-  } catch (error) {
-    console.warn('Load saved song metadata:', error);
-    if (status) status.textContent = 'Server tidak bisa dimuat. Data lokal yang tersedia tetap ditampilkan.';
-  }
-  if (jimzzEditingPath !== path) return;
   const meta = jimzzMusicMeta[path] || {};
-  const setField = (id, key, fallback) => {
+  const setInitial = (id, key, fallback) => {
     const field = document.getElementById(id);
     if (!field) return;
     field.value = Object.prototype.hasOwnProperty.call(meta, key)
       ? String(meta[key] ?? '')
       : String(fallback ?? '');
   };
-  setField('musicEditTitle', 'title', song.judul);
-  setField('musicEditArtist', 'artist', song.artis);
-  setField('musicEditAlbum', 'album', song.album);
-  setField('musicEditLyrics', 'lyrics', song.lyrics);
-  if (status) status.textContent = 'Data tersimpan dimuat. Tekan “Cari data lagu” bila ingin membaca tag audio dan mencari data katalog.';
+  // Fill immediately from the already-loaded song data; never wait for network.
+  setInitial('musicEditTitle', 'title', song.judul);
+  setInitial('musicEditArtist', 'artist', song.artis);
+  setInitial('musicEditAlbum', 'album', song.album);
+  setInitial('musicEditLyrics', 'lyrics', song.lyrics);
+  if (heading) heading.textContent = '✦ Edit detail lagu';
+  if (button) { button.disabled = false; button.textContent = 'Simpan perubahan'; }
+  if (status) status.textContent = 'Data lagu yang sudah dimuat ditampilkan. Memeriksa pembaruan dari server…';
+  modal?.classList.add('show');
   jimzzEnsureEditSearchButton();
+
+  const initial = {
+    title: document.getElementById('musicEditTitle')?.value ?? '',
+    artist: document.getElementById('musicEditArtist')?.value ?? '',
+    album: document.getElementById('musicEditAlbum')?.value ?? '',
+    lyrics: document.getElementById('musicEditLyrics')?.value ?? ''
+  };
+  const token = jimzzEditSearchToken;
+  // Server refresh is a background update only; it cannot block opening the editor.
+  Promise.race([
+    jimzzLoadMusicMeta(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Waktu tunggu server habis')), 10000))
+  ]).then(() => {
+    if (jimzzEditingPath !== path || token !== jimzzEditSearchToken) return;
+    const latest = jimzzMusicMeta[path] || {};
+    const fields = {
+      title: document.getElementById('musicEditTitle'),
+      artist: document.getElementById('musicEditArtist'),
+      album: document.getElementById('musicEditAlbum'),
+      lyrics: document.getElementById('musicEditLyrics')
+    };
+    for (const key of Object.keys(fields)) {
+      const field = fields[key];
+      if (!field || field.value !== initial[key] || !Object.prototype.hasOwnProperty.call(latest, key)) continue;
+      field.value = String(latest[key] ?? '');
+    }
+    if (status) status.textContent = 'Data lagu tersimpan sudah diperiksa. Kamu bisa langsung mengedit.';
+  }).catch(error => {
+    if (jimzzEditingPath !== path || token !== jimzzEditSearchToken) return;
+    console.warn('Load saved song metadata:', error);
+    if (status) status.textContent = 'Server belum merespons. Data yang sudah tampil tetap bisa diedit.';
+  });
 };
 
 /* Save via read-merge-write-readback so previous records are preserved and a
