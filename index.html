@@ -6812,6 +6812,8 @@ openPersonalSongEditor = function(path) {
   if (status) status.textContent = 'Data lagu yang sudah dimuat ditampilkan. Memeriksa pembaruan dari server…';
   modal?.classList.add('show');
   jimzzEnsureEditSearchButton();
+  // The later editor definition overrides the earlier wrapper, so initialize wallpaper here too.
+  jimzzWallpaperPrepareEditor(path);
 
   const initial = {
     title: document.getElementById('musicEditTitle')?.value ?? '',
