@@ -6047,6 +6047,125 @@ savePersonalSongDetails = async function(...args) {
 };
 </script>
 
+
+<script id="jimzz-music-persistence-and-cover-final-fix">
+/* Final authoritative metadata save: read fresh server state, merge, write, then verify. */
+savePersonalSongDetails=async function(){
+ const path=jimzzEditingPath;
+ const title=(document.getElementById('musicEditTitle')?.value||'').trim();
+ const artist=(document.getElementById('musicEditArtist')?.value||'').trim()||'Artis tidak diketahui';
+ const album=(document.getElementById('musicEditAlbum')?.value||'').trim();
+ const lyrics=document.getElementById('musicEditLyrics')?.value||'';
+ if(!title){showToast('Nama lagu wajib diisi.','warning');return;}
+ const btn=document.querySelector('.music-edit-save');
+ if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
+ try{
+  if(path){
+   const freshData=await accountApi('music-meta');
+   const fresh=freshData.records&&typeof freshData.records==='object'?freshData.records:{};
+   const old=fresh[path]||{};
+   const song=customMusicSongs.find(x=>x.path===path);
+   const coverArt=jimzzManualCoverDraft===null?(old.coverArt||song?.coverArt||''):jimzzManualCoverDraft;
+   const record={...old,title,artist,album,lyrics,coverArt};
+   await accountApi('music-meta',{mode:'set',records:{[path]:record}});
+   const verify=await accountApi('music-meta');
+   const saved=verify.records?.[path];
+   if(!saved||saved.title!==title||saved.artist!==artist||saved.album!==album||saved.lyrics!==lyrics||String(saved.coverArt||'')!==String(coverArt||'')){
+    throw new Error('Server belum mengonfirmasi perubahan terbaru. Data lama tidak akan dianggap berhasil tersimpan.');
+   }
+   jimzzMusicMeta=verify.records;
+   if(song){song.judul=saved.title;song.artis=saved.artist;song.album=saved.album;song.lyrics=saved.lyrics;song.coverArt=saved.coverArt||'';}
+   customMusicCache.set(customMusicOwner,customMusicSongs);
+   closeMusicEditor();renderPlaylist();renderFullMusicList();updateUI();updateFullMusicNowPlaying();
+   showToast('Editan terbaru sudah dikonfirmasi tersimpan di akun.','success');
+   return;
+  }
+  if(!pendingPersonalAudio)throw new Error('File audio tidak ditemukan. Pilih ulang lagu.');
+  const p=pendingPersonalAudio,file=p.file,input=p.input,hash=p.hash;
+  const ext=(file.name.match(/\.[^.]+$/)||['.mp3'])[0];
+  const clean=x=>x.replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim();
+  const init=await accountApi('music-upload-init',{name:clean(title)+'__by__'+clean(artist)+ext,mime:file.type,size:file.size});
+  const uploaded=await fetch(init.signedUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
+  if(!uploaded.ok)throw new Error('Upload audio gagal (HTTP '+uploaded.status+').');
+  const freshData=await accountApi('music-meta');
+  const fresh=freshData.records&&typeof freshData.records==='object'?freshData.records:{};
+  const coverArt=jimzzManualCoverDraft===null?(p.coverArt||''):jimzzManualCoverDraft;
+  await accountApi('music-meta',{mode:'set',records:{[init.path]:{hash,title,artist,album,lyrics,coverArt}}});
+  const verify=await accountApi('music-meta');
+  const saved=verify.records?.[init.path];
+  if(!saved||saved.title!==title||saved.artist!==artist||String(saved.coverArt||'')!==String(coverArt||''))throw new Error('Server belum mengonfirmasi metadata lagu baru.');
+  jimzzMusicMeta=verify.records;pendingPersonalAudio=null;if(input)input.value='';
+  closeMusicEditor();await loadCustomMusic();showToast('Lagu dan metadata berhasil disimpan permanen.','success');
+ }catch(error){showToast(error.message||'Gagal menyimpan lagu.','error');}
+ finally{if(btn){btn.disabled=false;btn.textContent=path?'Simpan perubahan':'Simpan lagu';}}
+};
+
+/* Scan missing embedded artwork automatically after the account library and metadata load.
+   Never waits for playback and never emits a success toast per track. */
+const jimzzAutoCoverScanned=new Set(),jimzzAutoCoverActive=new Set();
+async function jimzzAutoRestoreSongCover(song){
+ if(!song?.custom||song.coverArt||!song.path||!song.src||jimzzAutoCoverScanned.has(song.path)||jimzzAutoCoverActive.has(song.path))return;
+ jimzzAutoCoverActive.add(song.path);
+ try{
+  const response=await fetch(song.src,{mode:'cors',cache:'force-cache'});
+  if(!response.ok)throw new Error('Audio fetch HTTP '+response.status);
+  const blob=await response.blob();
+  if(blob.size>150*1024*1024)throw new Error('Audio terlalu besar untuk pemindaian cover otomatis');
+  const file=new File([blob],song.path.split('/').pop()||'audio.mp3',{type:blob.type||'audio/mpeg'});
+  const cover=await jimzzExtractAudioArtwork(file);
+  if(!cover){jimzzAutoCoverScanned.add(song.path);return;}
+  const latest=await accountApi('music-meta');
+  const records=latest.records&&typeof latest.records==='object'?latest.records:{};
+  const old=records[song.path]||{};
+  if(old.coverArt){song.coverArt=old.coverArt;jimzzMusicMeta=records;jimzzAutoCoverScanned.add(song.path);return;}
+  await accountApi('music-meta',{mode:'set',records:{[song.path]:{...old,coverArt:cover}}});
+  const checked=await accountApi('music-meta');
+  const persisted=checked.records?.[song.path]?.coverArt;
+  if(!persisted)throw new Error('Cover art belum terkonfirmasi tersimpan');
+  jimzzMusicMeta=checked.records;song.coverArt=persisted;
+  renderPlaylist();renderFullMusicList();updateUI();updateFullMusicNowPlaying();
+  jimzzAutoCoverScanned.add(song.path);
+ }catch(error){console.warn('Automatic cover restoration:',song.path,error);}
+ finally{jimzzAutoCoverActive.delete(song.path);}
+}
+const jimzzLoadMusicBeforeAutoCover=loadCustomMusic;
+loadCustomMusic=async function(){
+ const songs=await jimzzLoadMusicBeforeAutoCover();
+ const owner=musicAccountKey();
+ if(owner){
+  const missing=customMusicSongs.filter(song=>song.custom&&!song.coverArt&&song.path&&song.src);
+  /* Small batches protect mobile memory and network while covering the whole library. */
+  for(let i=0;i<missing.length;i+=3){
+   if(owner!==musicAccountKey())break;
+   await Promise.all(missing.slice(i,i+3).map(jimzzAutoRestoreSongCover));
+  }
+ }
+ return songs;
+};
+
+/* Consistent responsive layout across narrow phones, tablets and wide screens. */
+</script>
+<style id="jimzz-music-responsive-final">
+#musicPage,#musicSection,.music-page,.music-container,.music-content{box-sizing:border-box;min-width:0;max-width:100%}
+#musicPage img,#musicSection img,.music-page img,.music-container img{max-width:100%;height:auto}
+#musicList,#jimzzFullMusicList{width:100%;min-width:0;box-sizing:border-box}
+.music-item,.jimzz-full-track{min-width:0;max-width:100%;box-sizing:border-box}
+.music-item-info,.jimzz-full-track-info{min-width:0;flex:1 1 auto}
+.music-item-title,.music-item-artist,.jimzz-full-track-title,.jimzz-full-track-artist{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#musicEditModal .modal-content,#musicEditModal .modal-box{width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;box-sizing:border-box}
+@media(max-width:600px){
+ #musicPage,#musicSection,.music-page,.music-container,.music-content{padding-left:12px!important;padding-right:12px!important}
+ #musicList .music-item,.jimzz-full-track{gap:10px;align-items:center}
+ #musicList .music-item-thumb,.jimzz-full-track-cover{width:48px;height:48px;flex:0 0 48px}
+ #jimzzNowPlayingOverlay .jimzz-now-playing-content{width:calc(100vw - 24px);max-width:calc(100vw - 24px)}
+}
+@media(min-width:601px) and (max-width:1024px){
+ #musicPage,#musicSection,.music-page,.music-container,.music-content{width:100%;max-width:900px;margin-left:auto;margin-right:auto}
+}
+@media(min-width:1025px){
+ #musicPage,#musicSection,.music-page,.music-container,.music-content{width:100%;max-width:1120px;margin-left:auto;margin-right:auto}
+}
+</style>
 </body>
 </html>
 
