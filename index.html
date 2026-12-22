@@ -4826,7 +4826,39 @@ async function jimzzLoadMusicMeta(){const data=await accountApi('music-meta');ji
 const jimzzOriginalLoadCustomMusic=loadCustomMusic;
 loadCustomMusic=async function(){const songs=await jimzzOriginalLoadCustomMusic();if(musicAccountKey()){try{await jimzzLoadMusicMeta();customMusicSongs.forEach(song=>{if(song._metadataLoadedFromServer)return;const m=jimzzMusicMeta[song.path]||{};if(m.title)song.judul=m.title;if(m.artist)song.artis=m.artist;if(Object.prototype.hasOwnProperty.call(m,'album'))song.album=String(m.album??'');if(Object.prototype.hasOwnProperty.call(m,'lyrics'))song.lyrics=String(m.lyrics??'');if(typeof m.coverArt==='string'&&m.coverArt)song.coverArt=m.coverArt;});renderPlaylist();renderFullMusicList();}catch(e){console.warn('Music metadata:',e.message);}}return songs;};
 function startCustomSleepTimer(){const field=document.getElementById('jimzzSleepCustomMinutes'),minutes=Number(field&&field.value);if(!Number.isSafeInteger(minutes)||minutes<1||minutes>10080){showToast('Masukkan durasi 1–10080 menit (maksimal 7 hari).','warning');return;}startSleepTimer(minutes);if(field)field.value='';}
-async function openPersonalSongEditor(path){const song=customMusicSongs.find(x=>x.path===path);if(!song)return;jimzzEditingPath=path;pendingPersonalAudio=null;const status=document.getElementById('jimzzMp3DetectStatus');if(status)status.textContent='Memuat metadata dan cover art tersimpan…';document.getElementById('musicEditModal').classList.add('show');try{await jimzzLoadMusicMeta();}catch(error){console.warn('Load metadata sebelum edit:',error);}if(jimzzEditingPath!==path)return;const meta=jimzzMusicMeta[path]||{},title=document.getElementById('musicEditTitle'),artist=document.getElementById('musicEditArtist'),album=document.getElementById('musicEditAlbum'),lyrics=document.getElementById('musicEditLyrics');if(title)title.value=meta.title||song.judul||'';if(artist)artist.value=meta.artist||song.artis||'';if(album)album.value=meta.album||'';if(lyrics)lyrics.value=meta.lyrics??song.lyrics??'';song.coverArt=meta.coverArt||song.coverArt||'';if(status)status.textContent=meta.coverArt?'Metadata dan cover art tersimpan berhasil dimuat. Editan lama tetap dipertahankan.':'Metadata tersimpan berhasil dimuat. Cover art yang sudah ada akan dipertahankan.';const head=document.querySelector('#musicEditModal h3'),btn=document.querySelector('.music-edit-save');if(head)head.textContent='✦ Edit detail & lirik lagu';if(btn)btn.textContent='Simpan perubahan';}
+async function openPersonalSongEditor(path){
+ const song=customMusicSongs.find(x=>x.path===path);if(!song)return;
+ jimzzEditingPath=path;pendingPersonalAudio=null;
+ const modal=document.getElementById('musicEditModal');
+ const status=document.getElementById('jimzzMp3DetectStatus');
+ const title=document.getElementById('musicEditTitle'),artist=document.getElementById('musicEditArtist');
+ const album=document.getElementById('musicEditAlbum'),lyrics=document.getElementById('musicEditLyrics');
+ const head=document.querySelector('#musicEditModal h3'),btn=document.querySelector('.music-edit-save');
+ // Fill immediately from the canonical music-list response; never show an empty editor while metadata refreshes.
+ const initial={title:String(song.judul??''),artist:String(song.artis??''),album:String(song.album??''),lyrics:String(song.lyrics??'')};
+ if(title)title.value=initial.title;if(artist)artist.value=initial.artist;if(album)album.value=initial.album;if(lyrics)lyrics.value=initial.lyrics;
+ if(head)head.textContent='✦ Edit detail & lirik lagu';if(btn){btn.textContent='Simpan perubahan';btn.disabled=false;}
+ if(status)status.textContent='Data lagu tersimpan dimuat. Memeriksa pembaruan akun…';
+ if(modal)modal.classList.add('show');
+ try{
+  const fresh=await jimzzLoadMusicMeta();
+  if(jimzzEditingPath!==path)return;
+  const meta=fresh&&fresh[path]&&typeof fresh[path]==='object'?fresh[path]:{};
+  const value=(key,fallback)=>Object.prototype.hasOwnProperty.call(meta,key)?String(meta[key]??''):fallback;
+  const latest={title:value('title',initial.title),artist:value('artist',initial.artist),album:value('album',initial.album),lyrics:value('lyrics',initial.lyrics)};
+  // Only refresh fields the user has not started changing while the request was in flight.
+  if(title&&title.value===initial.title)title.value=latest.title;
+  if(artist&&artist.value===initial.artist)artist.value=latest.artist;
+  if(album&&album.value===initial.album)album.value=latest.album;
+  if(lyrics&&lyrics.value===initial.lyrics)lyrics.value=latest.lyrics;
+  song.judul=latest.title;song.artis=latest.artist;song.album=latest.album;song.lyrics=latest.lyrics;
+  if(typeof meta.coverArt==='string'&&meta.coverArt)song.coverArt=meta.coverArt;
+  if(status)status.textContent='Data tersimpan berhasil dimuat. Kamu bisa langsung mengeditnya.';
+ }catch(error){
+  console.warn('Load metadata sebelum edit:',error);
+  if(status)status.textContent='Menampilkan data terakhir yang sudah dimuat. Pembaruan server belum bisa diperiksa.';
+ }
+}
 function closeMusicEditor(){document.getElementById('musicEditModal').classList.remove('show');if(pendingPersonalAudio&&pendingPersonalAudio.input)pendingPersonalAudio.input.value='';pendingPersonalAudio=null;jimzzEditingPath=null;}
 async function jimzzReadAudioTags(file){
  const clean=value=>typeof value==='string'?value.trim():'';
