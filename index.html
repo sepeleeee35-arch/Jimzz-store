@@ -7335,3 +7335,55 @@ closeNowPlaying = function() {
  document.addEventListener('DOMContentLoaded',()=>{document.getElementById('jimzzLyricsTools')?.remove();});
 })();
 </script>
+
+
+<script id="jimzz-lyrics-use-account-metadata-fix">
+/* Lyrics are stored in music-meta, not necessarily in music-list.
+   Always resolve the saved account metadata by the song's storage path. */
+(function(){
+ const oldUpdateLyricsMetaFix=updateFullMusicNowPlaying;
+ function getSavedLyrics(song){
+  if(!song)return '';
+  const path=String(song.path||'');
+  const records=(typeof jimzzMusicMeta!=='undefined'&&jimzzMusicMeta&&typeof jimzzMusicMeta==='object')?jimzzMusicMeta:{};
+  const record=path&&records[path]&&typeof records[path]==='object'?records[path]:null;
+  if(record&&Object.prototype.hasOwnProperty.call(record,'lyrics'))return String(record.lyrics??'');
+  return String(song.lyrics??'');
+ }
+ updateFullMusicNowPlaying=function(){
+  oldUpdateLyricsMetaFix.apply(this,arguments);
+  const song=getCurrentMusicSong();
+  if(!song)return;
+  const saved=getSavedLyrics(song);
+  song.lyrics=saved;
+  const target=document.getElementById('jimzzNowPlayingLyrics');
+  if(target)target.textContent=saved.trim()||'Lirik belum ditambahkan untuk lagu ini.';
+  const oldTarget=document.getElementById('jimzzLyricsContent');
+  if(oldTarget)oldTarget.textContent=saved.trim()||'Lirik belum ditambahkan untuk lagu ini.';
+  const translated=document.getElementById('jimzzInlineTranslatedText');
+  const translateButton=document.getElementById('jimzzInlineTranslateBtn');
+  if(translated){translated.hidden=true;translated.textContent='';}
+  if(translateButton){
+   translateButton.disabled=false;
+   translateButton.textContent='Terjemahkan ke Bahasa Indonesia';
+  }
+ };
+ const previousLoad=loadCustomMusic;
+ loadCustomMusic=async function(){
+  const songs=await previousLoad.apply(this,arguments);
+  try{
+   if(typeof jimzzLoadMusicMeta==='function')await jimzzLoadMusicMeta();
+   customMusicSongs.forEach(song=>{
+    const record= jimzzMusicMeta&&jimzzMusicMeta[song.path];
+    if(record&&Object.prototype.hasOwnProperty.call(record,'lyrics'))song.lyrics=String(record.lyrics??'');
+    if(record&&record.title)song.judul=String(record.title);
+    if(record&&record.artist)song.artis=String(record.artist);
+   });
+   updateFullMusicNowPlaying();
+  }catch(error){console.warn('Reload saved lyrics metadata:',error);}
+  return songs;
+ };
+ const oldOpenLyricsMetaFix=openNowPlaying;
+ openNowPlaying=function(){oldOpenLyricsMetaFix.apply(this,arguments);updateFullMusicNowPlaying();};
+})();
+</script>
