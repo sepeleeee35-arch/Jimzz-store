@@ -7156,7 +7156,7 @@ closeNowPlaying = function() {
   return String(cache[key]?.text||'').trim();
  }
  const decode=value=>{const el=document.createElement('textarea');el.innerHTML=String(value||'');return el.value;};
- function split(text,max=850){
+ function split(text,max=420){
   const chunks=[];let part='';
   for(const line of String(text).split(/\r?\n/)){
    let remaining=line;
@@ -7185,10 +7185,12 @@ closeNowPlaying = function() {
   }catch(error){console.warn('Google translation unavailable:',error);}
   const fallback='https://api.mymemory.translated.net/get?q='+encodeURIComponent(chunk)+'&langpair=auto|id';
   const response=await fetch(fallback,{headers:{Accept:'application/json'}});
-  if(!response.ok)throw new Error('Layanan terjemahan sedang tidak tersedia. Coba lagi nanti.');
+  if(!response.ok)throw new Error('Layanan terjemahan sedang tidak tersedia (HTTP '+response.status+').');
   const data=await response.json(),value=data?.responseData?.translatedText;
-  if(!value)throw new Error(data?.responseDetails||'Terjemahan tidak tersedia untuk lirik ini.');
-  return decode(value);
+  if(!value||Number(data?.responseStatus)>=400)throw new Error(data?.responseDetails||'Layanan terjemahan membatasi permintaan. Coba lagi beberapa saat.');
+  const cleaned=decode(value).trim();
+  if(!cleaned||cleaned.toLowerCase()===chunk.trim().toLowerCase())throw new Error('Terjemahan tidak tersedia untuk sebagian lirik ini.');
+  return cleaned;
  }
  async function translate(source){
   const chunks=split(source),out=[];
