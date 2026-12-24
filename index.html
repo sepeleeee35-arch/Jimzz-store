@@ -6401,6 +6401,132 @@ document.addEventListener('DOMContentLoaded',()=>{
 })();
 </script>
 
+
+<script id="jimzz-unified-upload-editor-and-cover-search">
+/* Keep Add and Edit on the same editor layout; search embedded tags and artwork
+   from the selected local file before it is uploaded. */
+function jimzzPrepareUnifiedEditor(mode){
+ const modal=document.getElementById('musicEditModal');
+ const heading=modal?.querySelector('h3'),save=modal?.querySelector('.music-edit-save');
+ jimzzEnsureEditSearchButton();
+ jimzzEnsureWallpaperUI();
+ const search=document.getElementById('jimzzSearchSongData');
+ const titleLabel=modal?.querySelector('label[for="musicEditTitle"]');
+ if(search&&titleLabel)titleLabel.insertAdjacentElement('beforebegin',search);
+ if(heading)heading.textContent=mode==='add'?'✦ Tambah detail lagu':'✦ Edit detail lagu';
+ if(save){save.disabled=false;save.textContent=mode==='add'?'Simpan lagu':'Simpan perubahan';}
+ const box=document.getElementById('jimzzSongWallpaperBox');
+ const status=document.getElementById('jimzzMp3DetectStatus');
+ if(box&&status)status.parentNode.insertBefore(status,document.getElementById('musicEditLyrics')?.previousElementSibling||null);
+}
+const jimzzUnifiedOriginalUpload=uploadPersonalSong;
+uploadPersonalSong=function(input){
+ jimzzEditingPath='';
+ jimzzWallpaperDraft=null;jimzzWallpaperCurrent='';
+ jimzzManualCoverDraft=null;jimzzManualCoverPreview='';
+ const result=jimzzUnifiedOriginalUpload.apply(this,arguments);
+ if(pendingPersonalAudio?.file){
+  jimzzPrepareUnifiedEditor('add');
+  jimzzWallpaperDraft=null;jimzzWallpaperCurrent='';
+  jimzzManualCoverDraft=null;jimzzManualCoverPreview='';
+  jimzzRenderWallpaperPreview();jimzzRenderManualCoverPreview();
+  const status=document.getElementById('jimzzMp3DetectStatus');
+  if(status)status.textContent='File dipilih. Tekan Cari data lagu untuk membaca metadata, lirik, dan cover art.';
+  const search=document.getElementById('jimzzSearchSongData');
+  if(search){search.textContent='Cari data lagu';search.disabled=false;}
+ }
+ return result;
+};
+async function jimzzSearchSelectedOrExistingSong(){
+ const path=jimzzEditingPath||'';
+ const pending=pendingPersonalAudio?.file?pendingPersonalAudio:null;
+ const song=path?customMusicSongs.find(item=>item.path===path):null;
+ if(!pending&&!song)return;
+ const token=++jimzzEditSearchToken;
+ const button=document.getElementById('jimzzSearchSongData'),status=document.getElementById('jimzzMp3DetectStatus');
+ const fields={title:document.getElementById('musicEditTitle'),artist:document.getElementById('musicEditArtist'),album:document.getElementById('musicEditAlbum'),lyrics:document.getElementById('musicEditLyrics')};
+ const original=button?.textContent||'Cari data lagu';
+ if(button){button.disabled=true;button.textContent='Mencari data lagu…';}
+ if(status)status.textContent='Membaca tag audio dan gambar sampul…';
+ try{
+  let file=pending?.file||null,embedded={};
+  if(!file&&song?.src){
+   const response=await fetch(song.src,{mode:'cors',cache:'force-cache'});
+   if(!response.ok)throw new Error('File audio tidak bisa dibaca (HTTP '+response.status+').');
+   const blob=await response.blob();
+   if(blob.size>200*1024*1024)throw new Error('File audio lebih dari 200 MB.');
+   file=new File([blob],String(song.path||'audio.mp3').split('/').pop(),{type:blob.type||'audio/mpeg'});
+  }
+  if(file){
+   if(file.size>200*1024*1024)throw new Error('File audio lebih dari 200 MB.');
+   const [tagResult,coverResult]=await Promise.allSettled([jimzzReadAudioTags(file),jimzzExtractAudioArtwork(file)]);
+   if(tagResult.status==='fulfilled')embedded=tagResult.value||{};
+   const art=coverResult.status==='fulfilled'?jimzzWallpaperSafe(coverResult.value):'';
+   if(art){
+    jimzzWallpaperDraft=art;jimzzWallpaperCurrent=art;
+    jimzzManualCoverDraft=art;jimzzManualCoverPreview=art;
+    jimzzRenderWallpaperPreview();jimzzRenderManualCoverPreview();
+   }
+  }
+  if(token!==jimzzEditSearchToken||(path&&jimzzEditingPath!==path)||(!path&&pendingPersonalAudio!==pending))return;
+  const titleNow=String(fields.title?.value||song?.judul||'').trim();
+  const artistNow=String(fields.artist?.value||song?.artis||'').trim();
+  const term=[embedded.title||titleNow,embedded.artist||artistNow].filter(Boolean).join(' ');
+  let catalog=null;
+  if(term){
+   try{
+    const response=await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=8&term='+encodeURIComponent(term),{mode:'cors',cache:'no-store'});
+    if(response.ok){
+     const data=await response.json(),results=Array.isArray(data.results)?data.results:[];
+     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+     const t=norm(embedded.title||titleNow),a=norm(embedded.artist||artistNow);
+     catalog=results.find(x=>(!t||norm(x.trackName).includes(t)||t.includes(norm(x.trackName)))&&(!a||norm(x.artistName).includes(a)||a.includes(norm(x.artistName))))||results[0]||null;
+    }
+   }catch(error){console.warn('Catalog search:',error);}
+  }
+  if(token!==jimzzEditSearchToken)return;
+  const values={title:embedded.title||catalog?.trackName||'',artist:embedded.artist||catalog?.artistName||'',album:embedded.album||catalog?.collectionName||'',lyrics:embedded.lyrics||''};
+  let found=0;
+  for(const [key,value] of Object.entries(values)){if(value&&fields[key]){fields[key].value=value;found++;}}
+  if(!jimzzWallpaperDraft&&!jimzzWallpaperCurrent&&catalog?.artworkUrl100){
+   try{
+    const imageResponse=await fetch(String(catalog.artworkUrl100).replace('100x100','600x600'),{mode:'cors',cache:'no-store'});
+    if(imageResponse.ok){
+     const blob=await imageResponse.blob();
+     if(blob.type.startsWith('image/')){
+      const art=await jimzzWallpaperCompress(blob);
+      if(token===jimzzEditSearchToken){jimzzWallpaperDraft=art;jimzzWallpaperCurrent=art;jimzzManualCoverDraft=art;jimzzManualCoverPreview=art;jimzzRenderWallpaperPreview();jimzzRenderManualCoverPreview();}
+     }
+    }
+   }catch(error){console.warn('Catalog artwork unavailable:',error);}
+  }
+  const hasArt=!!(jimzzWallpaperDraft||jimzzWallpaperCurrent);
+  if(status)status.textContent=(found||hasArt)?'Data ditemukan: '+found+'/4 bagian dan '+(hasArt?'wallpaper ditemukan':'wallpaper tidak tersedia')+'. Periksa lalu simpan.':'Metadata atau cover tidak ditemukan. Data lama tetap aman; kamu bisa mengisi manual.';
+  if(found||hasArt)showToast('Pencarian selesai. Periksa hasil lalu simpan lagu.','success');
+ }catch(error){
+  console.warn('Selected song scan:',error);
+  if(status)status.textContent='Pencarian gagal: '+(error?.message||'file tidak dapat dibaca')+'. Kamu tetap bisa mengisi manual.';
+  showToast('Gagal membaca metadata atau cover lagu.','warning');
+ }finally{
+  if(token===jimzzEditSearchToken&&button){button.disabled=false;button.textContent=original;}
+ }
+}
+function jimzzBindUnifiedSearch(){
+ const old=document.getElementById('jimzzSearchSongData');if(!old)return;
+ const button=old.cloneNode(true);old.replaceWith(button);
+ button.addEventListener('click',jimzzSearchSelectedOrExistingSong);
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ jimzzPrepareUnifiedEditor('add');jimzzBindUnifiedSearch();
+});
+const jimzzOriginalUnifiedClose=closeMusicEditor;
+closeMusicEditor=function(){
+ jimzzOriginalUnifiedClose.apply(this,arguments);
+ jimzzEditingPath='';
+ jimzzWallpaperDraft=null;jimzzWallpaperCurrent='';
+ jimzzManualCoverDraft=null;jimzzManualCoverPreview='';
+};
+</script>
 </body>
 </html>
 
