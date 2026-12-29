@@ -7772,3 +7772,97 @@ input,select,textarea,button{max-width:100%;font:inherit}
  document.addEventListener('DOMContentLoaded',clean);
 })();
 </script>
+
+
+<style id="jimzz-persistent-bilingual-lyrics">
+#jimzzNowPlayingLyrics .jimzz-inline-translation{display:block!important;opacity:1!important;transform:none!important;margin:6px auto 12px!important;color:#1ed760;font-size:clamp(13px,3.5vw,16px);line-height:1.55;font-weight:500;white-space:normal}
+#jimzzNowPlayingLyrics .jimzz-lyric-line:not(.is-active) .jimzz-inline-translation{display:block!important}
+</style>
+<script id="jimzz-persistent-bilingual-lyrics-runtime">
+(function(){
+ const CACHE='jimzz_lyrics_inline_line_id_v2';
+ const read=()=>{try{return JSON.parse(localStorage.getItem(CACHE)||'{}')||{};}catch(e){return{};}};
+ const write=v=>{try{localStorage.setItem(CACHE,JSON.stringify(v));}catch(e){}};
+ const decode=s=>{const x=document.createElement('textarea');x.innerHTML=String(s||'');return x.value;};
+ const idWords=/\b(aku|kamu|dia|kami|kita|mereka|yang|dan|dengan|untuk|dari|dalam|tidak|tak|bukan|sudah|belum|akan|bisa|cinta|hati|rindu|selalu|pernah|karena|tapi|jika|saat|ini|itu|ada|lebih|seperti|menjadi|tetap|ingin|ku|kau|mu)\b/i;
+ function isIndonesian(text){return idWords.test(String(text||''));}
+ async function json(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),16000);try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(t);}}
+ async function translate(text){
+  const d=await json('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(text));
+  const result=Array.isArray(d?.[0])?d[0].map(x=>Array.isArray(x)?x[0]||'':'').join(''):'';
+  const detected=String(d?.[2]||'').toLowerCase();
+  if(detected==='id'||isIndonesian(text))return {text:String(text),already:true};
+  if(result.trim())return {text:result.trim(),already:false};
+  throw Error('Terjemahan tidak tersedia');
+ }
+ function currentSong(){return typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;}
+ function songKey(song){return [String(song?.path||song?.id||song?.judul||''),String(song?.artis||'')].join('::');}
+ let enabled=false,busy=false,activeSongKey='',button=null,job=0;
+ function getRows(){return [...document.querySelectorAll('#jimzzNowPlayingLyrics .jimzz-lyric-line')];}
+ function originalText(row){return String([...row.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join('')||row.dataset.originalText||'').trim();}
+ function ensureButton(){
+  const b=document.getElementById('jimzzLyricsInlineTranslateBtn');
+  if(b){button=b;b.innerHTML=enabled?'<span aria-hidden="true">文</span><span>Terjemahan aktif</span>':'<span aria-hidden="true">文</span><span>Terjemahkan</span>';}
+  return button;
+ }
+ function addTranslation(row,text){
+  let span=row.querySelector('.jimzz-inline-translation');
+  if(!span){span=document.createElement('span');span.className='jimzz-inline-translation';row.appendChild(span);}
+  span.textContent=text;
+ }
+ function clearTranslations(){getRows().forEach(row=>row.querySelector('.jimzz-inline-translation')?.remove());}
+ async function showAll(){
+  const id=++job,song=currentSong(),key=songKey(song),rows=getRows();
+  if(!rows.length)return;
+  const whole=rows.map(originalText).filter(Boolean).join(' ');
+  if(isIndonesian(whole)){
+   enabled=false;clearTranslations();ensureButton();
+   if(typeof showToast==='function')showToast('Lirik ini sudah berbahasa Indonesia. Terjemahan tidak diperlukan.','info');
+   return;
+  }
+  const cache=read();
+  busy=true;const b=ensureButton();if(b)b.disabled=true;
+  try{
+   for(const row of rows){
+    if(id!==job||!enabled||songKey(currentSong())!==key)return;
+    const source=originalText(row);if(!source)continue;
+    const k=key+'::'+source;
+    if(cache[k]?.text){addTranslation(row,cache[k].text);continue;}
+    addTranslation(row,'Menerjemahkan…');
+    const result=await translate(source);
+    if(id!==job||!enabled||songKey(currentSong())!==key)return;
+    if(result.already){row.querySelector('.jimzz-inline-translation')?.remove();continue;}
+    cache[k]={text:result.text,savedAt:Date.now()};
+    addTranslation(row,result.text);
+    // Persist progressively so a reload does not discard completed lines.
+    write(cache);
+    await new Promise(resolve=>setTimeout(resolve,90));
+   }
+   if(typeof showToast==='function')showToast('Terjemahan ditampilkan di bawah semua baris lirik.','success');
+  }catch(e){
+   console.warn('Bilingual lyrics:',e);
+   if(typeof showToast==='function')showToast('Sebagian terjemahan gagal dimuat. Tekan Terjemahkan lagi untuk melanjutkan.','warning');
+  }finally{if(id===job){busy=false;const current=ensureButton();if(current)current.disabled=false;}}
+ }
+ function toggle(event){
+  const b=event.target?.closest?.('#jimzzLyricsInlineTranslateBtn');if(!b)return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+  if(busy)return;
+  enabled=!enabled;ensureButton();
+  if(enabled)showAll();else{job++;clearTranslations();busy=false;const current=ensureButton();if(current)current.disabled=false;}
+ }
+ document.addEventListener('click',toggle,true);
+ const observer=new MutationObserver(()=>{
+  ensureButton();
+  const song=currentSong(),key=songKey(song);
+  if(key!==activeSongKey){activeSongKey=key;job++;if(enabled){setTimeout(showAll,80);}else clearTranslations();}
+  else if(enabled&&!busy){
+   const rows=getRows(),cache=read();
+   rows.forEach(row=>{if(row.querySelector('.jimzz-inline-translation'))return;const source=originalText(row),k=key+'::'+source;if(cache[k]?.text)addTranslation(row,cache[k].text);});
+  }
+ });
+ observer.observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('DOMContentLoaded',ensureButton);
+ ensureButton();
+})();
+</script>
