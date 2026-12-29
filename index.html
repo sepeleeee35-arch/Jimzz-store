@@ -7802,7 +7802,7 @@ input,select,textarea,button{max-width:100%;font:inherit}
  function originalText(row){return String([...row.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join('')||row.dataset.originalText||'').trim();}
  function ensureButton(){
   const b=document.getElementById('jimzzLyricsInlineTranslateBtn');
-  if(b){button=b;b.innerHTML=enabled?'<span aria-hidden="true">文</span><span>Terjemahan aktif</span>':'<span aria-hidden="true">文</span><span>Terjemahkan</span>';}
+  if(b){button=b;const label=enabled?'<span aria-hidden="true">文</span><span>Terjemahan aktif</span>':'<span aria-hidden="true">文</span><span>Terjemahkan</span>';if(b.innerHTML!==label)b.innerHTML=label;}
   return button;
  }
  function addTranslation(row,text){
