@@ -7750,3 +7750,25 @@ input,select,textarea,button{max-width:100%;font:inherit}
  ensureButton();
 })();
 </script>
+
+
+<style id="jimzz-single-lyrics-translation-button">
+/* The original translator script keeps recreating its legacy button; only show the Spotify-style control. */
+#jimzzLyricsTranslateBtn{display:none!important}
+#jimzzLyricsInlineTranslateBtn{display:inline-flex!important}
+</style>
+<script id="jimzz-remove-duplicate-lyrics-button">
+(function(){
+ function clean(){
+  const main=document.getElementById('jimzzLyricsInlineTranslateBtn');
+  const legacy=document.getElementById('jimzzLyricsTranslateBtn');
+  if(main&&legacy)legacy.remove();
+  // If the old UI recreates its button, keep the inline Spotify-style button as the sole control.
+  document.querySelectorAll('#jimzzNowPlayingOverlay #jimzzLyricsTranslateBtn').forEach(x=>x.remove());
+ }
+ clean();
+ const observer=new MutationObserver(clean);
+ observer.observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('DOMContentLoaded',clean);
+})();
+</script>
