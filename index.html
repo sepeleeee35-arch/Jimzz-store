@@ -7552,3 +7552,104 @@ closeNowPlaying = function() {
  observer.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
+
+
+<style id="jimzz-cross-device-fluid-ui">
+/* Keep the same component hierarchy on narrow and wide phones; scale spacing and type fluidly. */
+html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+*,*::before,*::after{box-sizing:border-box}
+body{width:100%;min-width:0;overflow-x:hidden}
+img,video,canvas,svg{max-width:100%}
+input,select,textarea,button{max-width:100%;font:inherit}
+#jimzzNowPlayingOverlay{position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding:0 clamp(12px,3.5vw,28px); }
+#jimzzNowPlayingOverlay .jimzz-now-playing{width:100%;max-width:620px;margin:0 auto;min-width:0;padding-left:clamp(0px,1.5vw,10px);padding-right:clamp(0px,1.5vw,10px)}
+#jimzzNowPlayingOverlay .jimzz-now-art-wrap{width:100%;display:flex;justify-content:center}
+#jimzzNowPlayingOverlay .jimzz-now-art{width:min( min(82vw,460px), 48dvh)!important;max-width:100%;height:auto!important;aspect-ratio:1}
+#jimzzNowPlayingOverlay .jimzz-now-meta,
+#jimzzNowPlayingOverlay .jimzz-now-controls,
+#jimzzNowPlayingOverlay .jimzz-now-seek,
+#jimzzNowPlayingOverlay .jimzz-now-lyrics{width:100%;min-width:0}
+#jimzzNowPlayingOverlay .jimzz-now-lyrics{padding-left:clamp(0px,1vw,8px);padding-right:clamp(0px,1vw,8px)}
+#jimzzNowPlayingLyrics,#jimzzLyricsTranslation{font-size:clamp(14px,3.8vw,18px)!important;line-height:1.75!important;overflow-wrap:anywhere;word-break:normal}
+#jimzzNowPlayingLyrics .jimzz-lyric-line{font-size:clamp(15px,4.1vw,19px)!important}
+#jimzzNowPlayingLyrics .jimzz-lyric-line.is-active{font-size:clamp(20px,5.8vw,27px)!important}
+@media(max-width:360px){
+ #jimzzNowPlayingOverlay{padding-left:10px;padding-right:10px}
+ #jimzzNowPlayingOverlay .jimzz-now-art{width:min(76vw,40dvh)!important}
+ #jimzzNowPlayingOverlay .jimzz-now-controls button.main{width:62px;height:62px;min-width:62px}
+}
+</style>
+<script id="jimzz-translation-capture-override">
+(function(){
+ const CACHE='jimzz_lyrics_id_translation_v1';
+ const read=()=>{try{return JSON.parse(localStorage.getItem(CACHE)||'{}')||{};}catch(e){return{};}};
+ const write=v=>{try{localStorage.setItem(CACHE,JSON.stringify(v));}catch(e){}};
+ const decode=s=>{const el=document.createElement('textarea');el.innerHTML=String(s||'');return el.value;};
+ function guessLang(text){
+   const t=String(text||'').toLowerCase();
+   if(/[\u3040-\u30ff\u4e00-\u9fff]/.test(t))return 'ja';
+   if(/[\uac00-\ud7af]/.test(t))return 'ko';
+   if(/[\u0400-\u04ff]/.test(t))return 'ru';
+   if(/[\u0600-\u06ff]/.test(t))return 'ar';
+   if(/[\u0e00-\u0e7f]/.test(t))return 'th';
+   if(/[\u0900-\u097f]/.test(t))return 'hi';
+   const tests=[['en',/\b(the|you|your|and|i|me|my|we|is|are|to|in|of|it|this|that|with|but|when|stay|memories)\b/],['es',/\b(el|ella|los|las|que|pero|con|para|una|está)\b/],['fr',/\b(je|tu|vous|nous|mais|avec|pour|est|une|pas)\b/],['de',/\b(und|ich|du|nicht|mit|die|der|das)\b/],['pt',/\b(não|uma|com|para|você|que|mas)\b/],['it',/\b(che|non|una|per|con|sono)\b/]];
+   for(const [code,re] of tests)if(re.test(t))return code;
+   return 'en';
+ }
+ function split(text,max=420){const lines=String(text).replace(/\r/g,'').split('\n'),out=[];let part='';for(let line of lines){while(line.length>max){let i=line.lastIndexOf(' ',max);if(i<max*.5)i=max;if(part)out.push(part);out.push(line.slice(0,i));part='';line=line.slice(i).trim();}const next=part?part+'\n'+line:line;if(next.length>max){if(part)out.push(part);part=line;}else part=next;}if(part)out.push(part);return out.filter(Boolean);}
+ async function getJson(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),18000);try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(t);}}
+ async function one(part){
+   // Google auto-detect is valid here; it also reports the detected ISO source code.
+   let googleError;
+   try{
+     const data=await getJson('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(part));
+     const translated=Array.isArray(data?.[0])?data[0].map(x=>Array.isArray(x)?x[0]||'':'').join(''):'';
+     if(translated.trim())return translated;
+     googleError=new Error('Google Translate returned empty text');
+   }catch(e){googleError=e;}
+   // MyMemory requires an explicit ISO language, never "auto".
+   const lang=guessLang(part);
+   const data=await getJson('https://api.mymemory.translated.net/get?q='+encodeURIComponent(part)+'&langpair='+lang+'%7Cid');
+   if(Number(data?.responseStatus)!==200)throw new Error(data?.responseDetails||googleError?.message||'Translation service unavailable');
+   const result=decode(data?.responseData?.translatedText).trim();
+   if(!result||/INVALID SOURCE LANGUAGE/i.test(result))throw new Error('Translation service returned an invalid language code');
+   return result;
+ }
+ async function translate(text){const parts=split(text),out=[];for(let i=0;i<parts.length;i++){out.push(await one(parts[i]));if(i<parts.length-1)await new Promise(r=>setTimeout(r,160));}return out.join('\n');}
+ function songKey(song){return [String(song?.path||song?.id||song?.judul||'unknown'),String(song?.artis||'')].join('::');}
+ let busy=false,translated=false,activeKey='';
+ async function handle(event){
+   const button=event.target?.closest?.('#jimzzLyricsTranslateBtn');
+   if(!button)return;
+   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+   if(busy)return;
+   const song=typeof getCurrentMusicSong==='function'?getCurrentMusicSong():null;
+   const lyrics=document.getElementById('jimzzNowPlayingLyrics'),panel=document.getElementById('jimzzLyricsTranslation');
+   const source=String(song?.lyrics||'').trim();
+   if(!lyrics||!panel||!source){if(typeof showToast==='function')showToast('Lirik lagu ini belum tersedia.','info');return;}
+   const key=songKey(song);
+   if(activeKey!==key){activeKey=key;translated=false;panel.hidden=true;lyrics.hidden=false;}
+   if(translated){translated=false;panel.hidden=true;lyrics.hidden=false;button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';return;}
+   const cache=read();
+   if(cache[key]?.text&&!/INVALID SOURCE LANGUAGE/i.test(cache[key].text)){panel.textContent=cache[key].text;panel.hidden=false;lyrics.hidden=true;translated=true;button.innerHTML='<span aria-hidden="true">文</span><span>Lirik asli</span>';return;}
+   // Purge old cached API error strings instead of displaying them as lyrics.
+   if(cache[key]?.text){delete cache[key];write(cache);}
+   busy=true;button.disabled=true;button.innerHTML='<span aria-hidden="true">文</span><span>Menerjemahkan…</span>';
+   try{
+     const result=await translate(source);
+     const latest=read();latest[key]={text:result,savedAt:Date.now()};write(latest);
+     panel.textContent=result;panel.hidden=false;lyrics.hidden=true;translated=true;
+     button.innerHTML='<span aria-hidden="true">文</span><span>Lirik asli</span>';
+     if(typeof showToast==='function')showToast('Terjemahan Bahasa Indonesia selesai.','success');
+   }catch(error){
+     console.error('Jimzz translation:',error);
+     panel.textContent='';panel.hidden=true;lyrics.hidden=false;
+     button.innerHTML='<span aria-hidden="true">文</span><span>Terjemahkan</span>';
+     if(typeof showToast==='function')showToast('Layanan terjemahan sedang tidak tersedia. Coba lagi nanti.','warning');
+   }finally{busy=false;button.disabled=false;}
+ }
+ // Capture at document level so obsolete click handlers from earlier releases cannot run.
+ document.addEventListener('click',handle,true);
+})();
+</script>
