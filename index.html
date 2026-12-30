@@ -7264,23 +7264,23 @@ closeNowPlaying = function() {
 
 
 <script id="jimzz-background-media-and-lyrics-translation-repair">
-/* Persistent repeat-all playback, Android media-session controls, and resilient lyric translation. */
+/* Repeat mode remains user-selectable; retain Android media-session controls and lyric translation. */
 (function(){
   const originalLoadPrefs = window.loadMusicPlayerPrefs;
   if (typeof originalLoadPrefs === 'function') {
     window.loadMusicPlayerPrefs = function(){
-      const result = originalLoadPrefs.apply(this, arguments);
-      try { musicRepeatMode = 'all'; saveMusicPlayerPrefs(); updateMusicControlLabels(); } catch(e) {}
-      return result;
+      return originalLoadPrefs.apply(this, arguments);
     };
   }
-  try { musicRepeatMode = 'all'; saveMusicPlayerPrefs(); updateMusicControlLabels(); } catch(e) {}
   if (typeof window.cycleMusicRepeat === 'function') {
+    const originalCycleRepeat = window.cycleMusicRepeat;
     window.cycleMusicRepeat = function(){
-      musicRepeatMode = 'all';
-      saveMusicPlayerPrefs();
-      updateMusicControlLabels();
-      if (typeof showToast === 'function') showToast('Putar terus-menerus aktif: playlist akan mengulang otomatis.','success');
+      const result = originalCycleRepeat.apply(this, arguments);
+      try {
+        const label = {all:'Semua lagu diulang',one:'Lagu ini diulang',off:'Repeat dimatikan'}[musicRepeatMode] || 'Mode repeat diperbarui';
+        if (typeof showToast === 'function') showToast(label, 'success');
+      } catch(e) {}
+      return result;
     };
   }
 
